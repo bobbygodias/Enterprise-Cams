@@ -109,13 +109,17 @@ fun CloudAccountsDialog(controller: AccountController, onDismiss: () -> Unit) {
                                 Text("Vídeo da conta: " + camera.name,
                                     style = MaterialTheme.typography.titleMedium)
                                 key(vendor, camera.id, playerAttempt) {
-                                    InternalVideoPlayer(
-                                        source = (stream as? VendorVideoSource.Https)?.link,
-                                        lanSource = (stream as? VendorVideoSource.Rtsp)?.link,
-                                        hls = (stream as? VendorVideoSource.Https)?.hls ?: false,
-                                        demo = false,
-                                        onRetry = { playerAttempt++ }
-                                    )
+                                    if (stream is VendorVideoSource.Native) {
+                                        NativeVendorVideo(stream.playback)
+                                    } else {
+                                        InternalVideoPlayer(
+                                            source = (stream as? VendorVideoSource.Https)?.link,
+                                            lanSource = (stream as? VendorVideoSource.Rtsp)?.link,
+                                            hls = (stream as? VendorVideoSource.Https)?.hls ?: false,
+                                            demo = false,
+                                            onRetry = { playerAttempt++ }
+                                        )
+                                    }
                                 }
                                 OutlinedButton(onClick = { playing = null }, modifier = Modifier.fillMaxWidth()) {
                                     Text("Encerrar vídeo")

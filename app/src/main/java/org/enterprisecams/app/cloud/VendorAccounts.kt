@@ -29,6 +29,10 @@ sealed interface VendorVideoSource {
     class Https(val link: HttpsVideoLink, val hls: Boolean) : VendorVideoSource {
         override fun toString() = "VendorVideoSource.Https(<redacted>)"
     }
+    /** SDK-native P2P video: the driver creates a fresh, lazy playback instance per request. */
+    class Native(val playback: NativeVendorPlayback) : VendorVideoSource {
+        override fun toString() = "VendorVideoSource.Native(<redacted>)"
+    }
     class Rtsp(val link: LanRtspLink) : VendorVideoSource {
         override fun toString() = "VendorVideoSource.Rtsp(<redacted>)"
     }

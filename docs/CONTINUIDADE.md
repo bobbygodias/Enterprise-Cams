@@ -145,3 +145,7 @@ Não mesclar mudanças não validadas; preservar as referências de identidade v
 ## 28/11/2026 — integração do visualizador à descoberta QR
 
 Porta o visualizador Media3 da PR #2 para a base com QR aberto da PR #7, mantendo dados/identidade do catálogo, links HTTPS temporários na interface de release, configuração oficial por ação explícita e cadastro sem confirmação do aplicativo oficial. Clipe local apenas debug; nenhum vídeo físico ou autenticação de Yoosee/Hilevel validado. Testes de interface preservam configuração oficial e adicionam navegação interna, rejeição HTTP e cadastro sem app. Sem release; CI necessário. Próximo marco: conector autenticado real, inventário e vídeo da câmera escolhida.
+
+
+## 28/11/2026 — renderização P2P nativa (PR #10)
+O fluxo de vídeo de conta agora aceita um renderizador Android nativo fornecido pelo SDK autorizado, além de HLS/HTTPS e RTSP LAN. O visualizador hospeda a View dentro do app, libera a instância ao trocar/encerrar o vídeo e trata falha de inicialização sem expor dados do fabricante. Dois testes instrumentados com renderizador sintético verificam montagem, troca, encerramento e falha. Não são testes de streaming real. O contrato NativeVendorPlayback exige instância nova por solicitação, alocação de recursos somente na montagem e liberação mesmo após inicialização parcial. Permanecem necessários os drivers concretos Yoosee e Hilevel e a validação da conta/câmera. Não confundir esta entrega com beta cloud funcional.
