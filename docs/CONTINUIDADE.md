@@ -153,3 +153,7 @@ O fluxo de vídeo de conta agora aceita um renderizador Android nativo fornecido
 
 ## 28/11/2026 — identidade visual recuperada
 Restaurados os blobs do logotipo circular e do ícone adaptativo da revisão 669a5c1, cuja identidade aprovada consta no checkpoint de 27/09. A branch de novembro continha um blob de imagem diferente. Recuperação de arte anterior, não novo design. Verificação visual da compilação em aparelho ainda pendente. Esta correção não completa a integração cloud.
+
+
+## 28/11/2026 — assinatura de login Gwell
+Implementação original de assinatura HMAC-SHA1/Base64 do login anônimo, hash SHA-256 do corpo exato, cabeçalhos ordenados e POST HTTPS na rota de conta. O comportamento foi identificado no material 6.32.3 fornecido e a rota/interface de login foi reencontrada na 6.48; compatibilidade integral de parâmetros e assinatura com 6.48 ainda precisa de ensaio. Vetor unitário calculado independentemente com dados fictícios. A implementação aceita registro próprio autorizado e corpo JSON fornecido pelo fluxo de conta; nenhuma chave de APK, credencial pessoal ou SDK de terceiro foi publicada. Ainda não há montagem de corpo atual confirmada, registro de cliente disponível no build, interpretação validada da resposta, inventário, integração P2P ou conector Hilevel. Não está ligada à UI; não é beta funcional.
