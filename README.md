@@ -36,16 +36,16 @@ O painel funciona offline. A câmera, os anúncios, o login, a latência e a dep
 
 ## Construção
 
-JDK 17, Android SDK 35 e Gradle 8.11.1. Android mínimo: 6.0/API 23; alvo desta base: API 35. Kotlin nativo com Jetpack Compose; dados privados em DataStore.
+JDK 17, Android SDK 37 e Gradle 8.11.1. Android mínimo: 6.0/API 23; alvo desta base: API 37. Kotlin nativo com Jetpack Compose; dados privados em DataStore.
 
 ```sh
 ./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug
 ./gradlew :app:assembleRelease
 ```
 
-O debug instalável fica em `app/build/outputs/apk/debug/app-debug.apk`. O release é otimizado e **não assinado**; não é um APK de distribuição final. Nenhuma chave privada é versionada. Consulte [INSTALL.md](docs/INSTALL.md).
+O debug instalável fica em `app/build/outputs/apk/debug/app-debug.apk`. O release é otimizado e ainda não é um APK de distribuição final. Nenhuma chave privada é versionada. 
 
-O workflow Android executa compilação, testes de dados, lint e testes instrumentados com captura de telas. **O módulo `qa-stub` é um simulador isolado, exclusivamente para CI**, com identificação de pacote Yoosee para verificar visibilidade e encaminhamento. Não contém o software oficial, não é uma integração real, não compõe o APK Enterprise Cams e jamais deve ser instalado no aparelho de um usuário ou distribuído.
+
 
 ## Projeto
 
@@ -54,10 +54,9 @@ O workflow Android executa compilação, testes de dados, lint e testes instrume
 - [Análise dos APKs, incluindo XMEye](docs/ANALISE-APKS.md)
 - [Player interno experimental — PR #2](https://github.com/bobbygodias/Enterprise-Cams/pull/2)
 - [QA de interface — PR #3](https://github.com/bobbygodias/Enterprise-Cams/pull/3)
-- [Pesquisa de contratos — PR #4](https://github.com/bobbygodias/Enterprise-Cams/pull/4)
 - [Escopo e evolução](docs/ESCOPO.md)
 - [Privacidade](docs/PRIVACIDADE.md)
 
-A referência visual fornecida para o projeto foi preservada no ícone e na tela inicial: robô prateado, olhos azuis, câmera e fundo preto. O painel segue a organização por câmera/local explicitada no briefing. A tipografia, o espaçamento e os componentes desta primeira implementação são propostas concretas para revisão.
+O painel segue a organização por câmera/local explicitada no briefing. A tipografia, o espaçamento e os componentes desta primeira implementação são propostas concretas para revisão.
 
 Licença [CC0 1.0](LICENSE), preservada da criação do repositório. Bobby Dias & Andrew Vox.
