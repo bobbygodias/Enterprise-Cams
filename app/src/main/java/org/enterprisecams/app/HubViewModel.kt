@@ -77,7 +77,7 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
         val provider = mutable.value.hub.draft?.providerId?.let(Providers::find) ?: return
         if (officialApps.availability(provider) != AppAvailability.READY) {
             refreshApps()
-            message("Instale e habilite ${provider.name} para concluir o cadastro.")
+            message("Instale o aplicativo ${provider.name} pelo canal oficial indicado pelo fabricante e volte aqui.")
             return
         }
         mutate("Câmera adicionada ao seu painel.") { repository.update(HubCodec::finishDraft) }
@@ -98,16 +98,15 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun open(provider: CameraProvider) {
         when (officialApps.open(provider)) {
             LaunchResult.OPENED_APP -> Unit
-            LaunchResult.MISSING -> { refreshApps(); message("${provider.name} não está instalado. Use Instalar para continuar.") }
+            LaunchResult.MISSING -> { refreshApps(); message("${provider.name} não está instalado. Consulte o manual do fabricante para obter o aplicativo.") }
             LaunchResult.UNAVAILABLE -> { refreshApps(); message("${provider.name} está desativado ou indisponível. Verifique o aplicativo no Android.") }
             else -> message("Não foi possível abrir ${provider.name}. Tente novamente.")
         }
     }
 
+    // Kept as a no-store fallback for the existing setup UI: installations must be obtained independently.
     fun install(provider: CameraProvider) {
-        if (officialApps.install(provider) == LaunchResult.FAILED) {
-            message("Não foi possível abrir a loja. Instale ${provider.name} pela Play Store ou pelo canal oficial indicado no manual da câmera e volte aqui.")
-        }
+        message("O Enterprise Cams não instala aplicativos. Obtenha ${provider.name} pelo canal oficial do fabricante e volte aqui.")
     }
 
     suspend fun readImport(uri: Uri): HubState = withContext(Dispatchers.IO) {

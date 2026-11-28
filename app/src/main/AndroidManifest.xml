@@ -4,14 +4,13 @@
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-feature android:name="android.hardware.camera" android:required="false" tools:replace="android:required" />
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
-    <!-- Only the camera ecosystems used by this app are queried. -->
+    <!-- Known camera ecosystems; launcher visibility is limited to user-selected apps. -->
     <queries>
         <package android:name="com.yoosee" />
         <package android:name="com.xm.csee" />
         <package android:name="com.macrovideo.v380" />
         <package android:name="com.macrovideo.v380pro" />
         <package android:name="com.sotaviz.hilevelen" />
-        <!-- Visibility for other launchable apps chosen explicitly via Play Store QR; no QUERY_ALL_PACKAGES. -->
         <intent>
             <action android:name="android.intent.action.MAIN" />
             <category android:name="android.intent.category.LAUNCHER" />

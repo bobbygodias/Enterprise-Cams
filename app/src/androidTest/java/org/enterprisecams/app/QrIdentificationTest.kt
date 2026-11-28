@@ -25,9 +25,9 @@ class QrIdentificationTest {
         rule.onNodeWithText("Adicionar câmera").performScrollTo().performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Nome da câmera").fetchSemanticsNodes().isNotEmpty() }
     }
-    @Test fun qrPixelsDecodeOfflineToTheExactOfficialStoreApp() {
+    @Test fun qrPixelsDecodeKnownAppPackageOffline() {
         val provider = requireNotNull(Providers.find("icsee"))
-        val matrix = QRCodeWriter().encode(provider.storeUrl, BarcodeFormat.QR_CODE, 400, 400)
+        val matrix = QRCodeWriter().encode(provider.packageName, BarcodeFormat.QR_CODE, 400, 400)
         val pixels = IntArray(400 * 400) { index -> if (matrix[index % 400, index / 400]) android.graphics.Color.BLACK else android.graphics.Color.WHITE }
         val bitmap = Bitmap.createBitmap(pixels, 400, 400, Bitmap.Config.ARGB_8888)
         val context = InstrumentationRegistry.getInstrumentation().targetContext
@@ -48,28 +48,7 @@ class QrIdentificationTest {
         device.pressBack()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Leitura encerrada. Você pode usar uma imagem ou escolher o aplicativo abaixo.").fetchSemanticsNodes().isNotEmpty() }
     }
-    @Test fun identificationRoutesMissingAppToInstallationAndKeepsDraft() {
-        openSetup()
-        rule.onNodeWithText("Nome da câmera").performScrollTo().performTextInput("Garagem")
-        rule.onNodeWithText("Link ou nome do aplicativo").performScrollTo().performTextInput("https://play.google.com/store/apps/details?id=com.xm.csee")
-        rule.onNodeWithText("Identificar aplicativo").performScrollTo().performClick()
-        rule.onNodeWithText("Aplicativo identificado: iCSee. Confira a seleção abaixo e continue para instalar ou configurar.").assertExists()
-        rule.onNodeWithText("Continuar").performScrollTo().performClick()
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Instalar iCSee").fetchSemanticsNodes().isNotEmpty() }
-        rule.onNodeWithText("Instalar iCSee").performScrollTo().assertIsDisplayed()
-        rule.onNodeWithText("Concluí a configuração").performScrollTo().assertIsNotEnabled()
-        rule.activityRule.scenario.recreate()
-        rule.waitUntil(10_000) { rule.onAllNodesWithText("Instalar iCSee").fetchSemanticsNodes().isNotEmpty() }
-        val context = InstrumentationRegistry.getInstrumentation().targetContext
-        val directory = File(context.getExternalFilesDir(null), "qa").apply { mkdirs() }
-        InstrumentationRegistry.getInstrumentation().uiAutomation.takeScreenshot()?.let { bitmap ->
-            File(directory, "06-identified-install.png").outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }; bitmap.recycle()
-        }
-        val device = androidx.test.uiautomator.UiDevice.getInstance(InstrumentationRegistry.getInstrumentation())
-        device.executeShellCommand("mkdir -p /sdcard/Download/enterprise-qa")
-        device.executeShellCommand("cp ${directory.absolutePath}/06-identified-install.png /sdcard/Download/enterprise-qa/06-identified-install.png")
-    }
-    @Test fun serialOnlyQrHasAnHonestManualFallback() {
+    @Test fun unknownSerialHasManualFallbackAndDoesNotSelectAProvider() {
         openSetup()
         rule.onNodeWithText("Nome da câmera").performScrollTo().performTextInput("Sala")
         rule.onNodeWithText("Link ou nome do aplicativo").performScrollTo().performTextInput("123456789")

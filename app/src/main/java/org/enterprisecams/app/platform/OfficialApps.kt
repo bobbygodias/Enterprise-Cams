@@ -4,11 +4,10 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
 import org.enterprisecams.app.data.CameraProvider
 
 enum class AppAvailability { READY, MISSING, UNAVAILABLE }
-enum class LaunchResult { OPENED_APP, OPENED_STORE, MISSING, UNAVAILABLE, FAILED }
+enum class LaunchResult { OPENED_APP, MISSING, UNAVAILABLE, FAILED }
 
 class OfficialApps(private val context: Context) {
     private val pm: PackageManager get() = context.packageManager
@@ -25,8 +24,7 @@ class OfficialApps(private val context: Context) {
     }
 
     fun open(provider: CameraProvider): LaunchResult {
-        // The provider catalog owns the package. Neither an imported file nor an
-        // external Intent can choose an arbitrary activity, extra, URI or package.
+        // Only a known provider package is opened; scanned or imported data cannot choose an activity.
         return try {
             when (availability(provider)) {
                 AppAvailability.MISSING -> LaunchResult.MISSING
@@ -42,19 +40,4 @@ class OfficialApps(private val context: Context) {
         } catch (_: ActivityNotFoundException) { LaunchResult.FAILED }
         catch (_: SecurityException) { LaunchResult.FAILED }
     }
-
-    fun install(provider: CameraProvider): LaunchResult {
-        // Installation remains an explicit action in the official store.
-        val market = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${provider.packageName}"))
-            .setPackage("com.android.vending")
-        if (tryStart(market)) return LaunchResult.OPENED_STORE
-        val web = Intent(Intent.ACTION_VIEW, Uri.parse(provider.storeUrl)).addCategory(Intent.CATEGORY_BROWSABLE)
-        return if (tryStart(web)) LaunchResult.OPENED_STORE else LaunchResult.FAILED
-    }
-
-    private fun tryStart(intent: Intent): Boolean = try {
-        context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-        true
-    } catch (_: ActivityNotFoundException) { false }
-    catch (_: SecurityException) { false }
 }
