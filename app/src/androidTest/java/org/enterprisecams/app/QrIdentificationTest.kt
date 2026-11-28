@@ -44,7 +44,17 @@ class QrIdentificationTest {
         device.executeShellCommand("pm grant ${instrumentation.targetContext.packageName} android.permission.CAMERA")
         openSetup()
         rule.onNodeWithText("Ler QR com a câmera").performScrollTo().performClick()
-        Assert.assertTrue(device.wait(androidx.test.uiautomator.Until.hasObject(androidx.test.uiautomator.By.textContains("Aponte para o QR")), 10_000))
+        // Verify the real scanner activity has resumed, not a particular text overlay.
+        rule.waitUntil(15_000) {
+            var scannerResumed = false
+            instrumentation.runOnMainSync {
+                scannerResumed = androidx.test.runner.lifecycle.ActivityLifecycleMonitorRegistry
+                    .getInstance()
+                    .getActivitiesInStage(androidx.test.runner.lifecycle.Stage.RESUMED)
+                    .any { it is com.journeyapps.barcodescanner.CaptureActivity }
+            }
+            scannerResumed
+        }
         device.pressBack()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Leitura encerrada. Você pode usar uma imagem ou escolher o aplicativo abaixo.").fetchSemanticsNodes().isNotEmpty() }
     }

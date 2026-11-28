@@ -53,8 +53,9 @@ jobs:
           target: default
           profile: pixel_2
           disable-animations: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back emulated -camera-front emulated
           script: |
-            gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace; qa_result=$?; adb pull /sdcard/Download/enterprise-qa qa-evidence; adb logcat -d -b crash > crash-logcat.txt; exit "$qa_result"
+            gradle :app:connectedDebugAndroidTest --no-daemon --stacktrace; qa_result=$?; if adb shell test -d /sdcard/Download/enterprise-qa; then adb pull /sdcard/Download/enterprise-qa qa-evidence; fi; adb logcat -d -b crash > crash-logcat.txt; exit "$qa_result"
       - name: Upload verification reports
         if: always()
         uses: actions/upload-artifact@v4
