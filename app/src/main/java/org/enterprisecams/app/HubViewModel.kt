@@ -12,7 +12,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import org.enterprisecams.app.data.*
-import org.enterprisecams.app.platform.*
 
 data class HubUiState(
     val loaded: Boolean = false,
@@ -20,17 +19,15 @@ data class HubUiState(
     val loadError: Boolean = false,
     val busy: Boolean = false,
     val message: String? = null,
-    val apps: Map<String, AppAvailability> = emptyMap(),
 )
 
 class HubViewModel(application: Application) : AndroidViewModel(application) {
     private val repository = CameraRepository(application)
-    private val officialApps = OfficialApps(application)
     private val mutable = MutableStateFlow(HubUiState())
     val ui = mutable.asStateFlow()
     private var watchJob: Job? = null
 
-    init { observe(); refreshApps() }
+    init { observe() }
 
     fun observe() {
         watchJob?.cancel()
@@ -38,18 +35,10 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
             try {
                 repository.states.collect { hub ->
                     mutable.value = mutable.value.copy(loaded = true, hub = hub, loadError = false)
-                    refreshApps()
                 }
             } catch (e: CancellationException) { throw e }
             catch (_: Exception) { mutable.value = mutable.value.copy(loadError = true, loaded = false) }
         }
-    }
-
-    fun refreshApps() {
-        val hub = mutable.value.hub
-        val ids = hub.cameras.map { it.providerId } + listOfNotNull(hub.draft?.providerId)
-        val providers = (Providers.all + ids.mapNotNull(Providers::find)).distinctBy { it.id }
-        mutable.value = mutable.value.copy(apps = providers.associate { it.id to officialApps.availability(it) })
     }
 
     fun dismissMessage() { mutable.value = mutable.value.copy(message = null) }
@@ -73,16 +62,6 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun saveDraft(draft: CameraDraft) = mutate { repository.update { it.copy(draft = draft) } }
     fun discardDraft() = mutate { repository.update { it.copy(draft = null) } }
 
-    fun finishDraft() {
-        val provider = mutable.value.hub.draft?.providerId?.let(Providers::find) ?: return
-        if (officialApps.availability(provider) != AppAvailability.READY) {
-            refreshApps()
-            message("Instale o aplicativo ${provider.name} pelo canal oficial indicado pelo fabricante e volte aqui.")
-            return
-        }
-        mutate("Câmera adicionada ao seu painel.") { repository.update(HubCodec::finishDraft) }
-    }
-
     fun favorite(id: String) = mutate { repository.update { state ->
         state.copy(cameras = state.cameras.map { if (it.id == id) it.copy(favorite = !it.favorite) else it })
     } }
@@ -94,20 +73,6 @@ class HubViewModel(application: Application) : AndroidViewModel(application) {
     fun remove(id: String) = mutate("Acesso removido deste painel.") { repository.update { state ->
         state.copy(cameras = state.cameras.filterNot { it.id == id })
     } }
-
-    fun open(provider: CameraProvider) {
-        when (officialApps.open(provider)) {
-            LaunchResult.OPENED_APP -> Unit
-            LaunchResult.MISSING -> { refreshApps(); message("${provider.name} não está instalado. Consulte o manual do fabricante para obter o aplicativo.") }
-            LaunchResult.UNAVAILABLE -> { refreshApps(); message("${provider.name} está desativado ou indisponível. Verifique o aplicativo no Android.") }
-            else -> message("Não foi possível abrir ${provider.name}. Tente novamente.")
-        }
-    }
-
-    // Kept as a no-store fallback for the existing setup UI: installations must be obtained independently.
-    fun install(provider: CameraProvider) {
-        message("O Enterprise Cams não instala aplicativos. Obtenha ${provider.name} pelo canal oficial do fabricante e volte aqui.")
-    }
 
     suspend fun readImport(uri: Uri): HubState = withContext(Dispatchers.IO) {
         val text = getApplication<Application>().contentResolver.openInputStream(uri)?.use(HubCodec::readBounded)

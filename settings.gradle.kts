@@ -4,4 +4,4 @@ dependencyResolutionManagement {
     repositories { google(); mavenCentral() }
 }
 rootProject.name = "EnterpriseCams"
-include(":app", ":qa-stub")
+include(":app")
