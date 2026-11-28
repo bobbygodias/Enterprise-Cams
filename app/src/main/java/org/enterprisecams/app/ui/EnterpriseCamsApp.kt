@@ -31,9 +31,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
@@ -41,13 +38,11 @@ import org.enterprisecams.app.BuildConfig
 import org.enterprisecams.app.HubViewModel
 import org.enterprisecams.app.R
 import org.enterprisecams.app.data.*
-import org.enterprisecams.app.platform.AppAvailability
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EnterpriseCamsApp(vm: HubViewModel) {
     val ui by vm.ui.collectAsStateWithLifecycle()
-    val owner = LocalLifecycleOwner.current
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var showSetup by rememberSaveable { mutableStateOf(false) }
@@ -57,7 +52,6 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
     var pendingImport by remember { mutableStateOf<HubState?>(null) }
     var editCamera by remember { mutableStateOf<CameraEntry?>(null) }
     var deleteCamera by remember { mutableStateOf<CameraEntry?>(null) }
-    var missingApp by remember { mutableStateOf<CameraProvider?>(null) }
     val export = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) vm.exportBackup(uri)
     }
@@ -67,11 +61,6 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
             catch (e: CancellationException) { throw e }
             catch (_: Exception) { vm.message("Não foi possível ler um backup válido. Seus cadastros continuam intactos.") }
         }
-    }
-    DisposableEffect(owner) {
-        val observer = LifecycleEventObserver { _, event -> if (event == Lifecycle.Event.ON_RESUME) vm.refreshApps() }
-        owner.lifecycle.addObserver(observer)
-        onDispose { owner.lifecycle.removeObserver(observer) }
     }
     LaunchedEffect(ui.message) {
         ui.message?.let { snackbar.showSnackbar(it); vm.dismissMessage() }
@@ -132,18 +121,13 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
                 }
                 !ui.loaded -> CircularProgressIndicator(Modifier.padding(40.dp))
                 inSetup -> SetupScreen(
-                    draft = ui.hub.draft!!, apps = ui.apps, busy = ui.busy,
-                    onContinue = vm::saveDraft, onOpen = vm::open, onInstall = vm::install,
-                    onFinish = vm::finishDraft, onDiscard = { vm.discardDraft(); showSetup = false },
+                    draft = ui.hub.draft!!, busy = ui.busy,
+                    onContinue = vm::saveDraft, onDiscard = { vm.discardDraft(); showSetup = false },
                 )
                 else -> HomeScreen(
-                    cameras = ui.hub.cameras, draft = ui.hub.draft, apps = ui.apps, enabled = !ui.busy,
+                    cameras = ui.hub.cameras, draft = ui.hub.draft, enabled = !ui.busy,
                     onAdd = { vm.startDraft(); showSetup = true }, onResumeDraft = { showSetup = true },
-                    onOpen = { camera ->
-                        Providers.find(camera.providerId)?.let { provider ->
-                            if (ui.apps[provider.id] == AppAvailability.MISSING) missingApp = provider else vm.open(provider)
-                        }
-                    },
+                    onOpen = { vm.message("Integração direta ainda não disponível para este fabricante.") },
                     onFavorite = { vm.favorite(it.id) }, onEdit = { editCamera = it }, onRemove = { deleteCamera = it },
                 )
             }
@@ -151,12 +135,6 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
         }
     }
 
-    missingApp?.let { provider ->
-        AlertDialog(onDismissRequest = { missingApp = null }, title = { Text("Instalar ${provider.name}") },
-            text = { Text("O acesso à câmera está salvo. Instale o aplicativo oficial e depois volte ao painel.") },
-            confirmButton = { TextButton(onClick = { missingApp = null; vm.install(provider) }) { Text("Ir para instalação") } },
-            dismissButton = { TextButton(onClick = { missingApp = null }) { Text("Agora não") } })
-    }
     editCamera?.let { camera ->
         EditDialog(camera, onDismiss = { editCamera = null }, onSave = { name, location ->
             vm.edit(camera.id, name, location); editCamera = null
@@ -164,7 +142,7 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
     }
     deleteCamera?.let { camera ->
         AlertDialog(onDismissRequest = { deleteCamera = null }, title = { Text("Remover ${camera.name}?") },
-            text = { Text("Remove apenas o acesso deste painel. A câmera e suas gravações continuam no aplicativo oficial.") },
+            text = { Text("Remove apenas o acesso deste painel. A câmera e suas gravações continuam no serviço do fabricante.") },
             confirmButton = { TextButton(onClick = { vm.remove(camera.id); deleteCamera = null }) { Text("Remover acesso") } },
             dismissButton = { TextButton(onClick = { deleteCamera = null }) { Text("Cancelar") } })
     }
@@ -182,9 +160,9 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
         text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(14.dp)) {
             Text("Suas câmeras, organizadas por você.", fontWeight = FontWeight.Bold)
             Text("Versão ${BuildConfig.VERSION_NAME} · primeira versão de testes")
-            Text("O painel guarda nomes, locais e favoritos neste aparelho. Não possui anúncios, conta própria, telemetria ou conexão de rede.")
-            Text("O vídeo e os controles abrem no aplicativo oficial correspondente. Nesta versão, a seleção da câmera ainda acontece nele.")
-            Text("Internet, login, anúncios e funcionamento das câmeras dependem de cada aplicativo oficial. O Enterprise Cams não altera esses aplicativos.")
+            Text("O painel guarda nomes, locais e favoritos neste aparelho. Não possui anúncios, conta própria nem telemetria.")
+            Text("A integração direta com os fabricantes ainda não está disponível nesta compilação.")
+            Text("O projeto utilizará os serviços existentes dos fabricantes sem exigir seus aplicativos.")
             Text("Código aberto · licença CC0\nBobby Dias & Andrew Vox")
         } }, confirmButton = { TextButton(onClick = { about = false }) { Text("Fechar") } })
 }
@@ -192,7 +170,7 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun HomeScreen(
-    cameras: List<CameraEntry>, draft: CameraDraft?, apps: Map<String, AppAvailability>, enabled: Boolean,
+    cameras: List<CameraEntry>, draft: CameraDraft?, enabled: Boolean,
     onAdd: () -> Unit, onResumeDraft: () -> Unit, onOpen: (CameraEntry) -> Unit,
     onFavorite: (CameraEntry) -> Unit, onEdit: (CameraEntry) -> Unit, onRemove: (CameraEntry) -> Unit,
 ) {
@@ -232,7 +210,7 @@ private fun HomeScreen(
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Image(painterResource(R.drawable.enterprise_badge), null, Modifier.size(152.dp).clip(RoundedCornerShape(24.dp)))
                 Text("Suas câmeras, no mesmo lugar.", style = MaterialTheme.typography.titleLarge)
-                Text("Escolha o aplicativo oficial, configure sua câmera e dê um nome ao acesso.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Identifique o fabricante e dê um nome à câmera.", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Button(onClick = onAdd, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                     Icon(Icons.Default.Add, null); Spacer(Modifier.width(8.dp)); Text("Adicionar câmera")
                 }
@@ -263,7 +241,7 @@ private fun HomeScreen(
                 Text("Nenhuma câmera neste filtro. Experimente outro nome ou local.", Modifier.padding(vertical = 20.dp))
             }
             items(filtered, key = { it.id }) { camera ->
-                CameraCard(camera, apps[camera.providerId] ?: AppAvailability.MISSING, enabled,
+                CameraCard(camera, enabled,
                     onOpen = { onOpen(camera) }, onFavorite = { onFavorite(camera) }, onEdit = { onEdit(camera) }, onRemove = { onRemove(camera) })
             }
         }
@@ -271,7 +249,7 @@ private fun HomeScreen(
 }
 
 @Composable
-private fun CameraCard(camera: CameraEntry, availability: AppAvailability, enabled: Boolean,
+private fun CameraCard(camera: CameraEntry, enabled: Boolean,
     onOpen: () -> Unit, onFavorite: () -> Unit, onEdit: () -> Unit, onRemove: () -> Unit) {
     var menu by remember { mutableStateOf(false) }
     val providerName = Providers.find(camera.providerId)?.name.orEmpty()
@@ -281,11 +259,7 @@ private fun CameraCard(camera: CameraEntry, availability: AppAvailability, enabl
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text(camera.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                 Text(listOf(camera.location, providerName).filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(when (availability) {
-                    AppAvailability.READY -> "Abrir no $providerName"
-                    AppAvailability.MISSING -> "Instalar $providerName"
-                    AppAvailability.UNAVAILABLE -> "$providerName indisponível"
-                }, color = if (availability == AppAvailability.READY) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.error,
+                Text("Integração direta pendente", color = MaterialTheme.colorScheme.onSurfaceVariant,
                     style = MaterialTheme.typography.labelLarge)
             }
             Column {
@@ -307,9 +281,8 @@ private fun CameraCard(camera: CameraEntry, availability: AppAvailability, enabl
 }
 
 @Composable
-private fun SetupScreen(draft: CameraDraft, apps: Map<String, AppAvailability>, busy: Boolean,
-    onContinue: (CameraDraft) -> Unit, onOpen: (CameraProvider) -> Unit, onInstall: (CameraProvider) -> Unit,
-    onFinish: () -> Unit, onDiscard: () -> Unit) {
+private fun SetupScreen(draft: CameraDraft, busy: Boolean,
+    onContinue: (CameraDraft) -> Unit, onDiscard: () -> Unit) {
     var discard by remember { mutableStateOf(false) }
     Column(Modifier.widthIn(max = 680.dp).fillMaxSize().verticalScroll(rememberScrollState()).imePadding().padding(24.dp),
         verticalArrangement = Arrangement.spacedBy(18.dp)) {
@@ -322,7 +295,7 @@ private fun SetupScreen(draft: CameraDraft, apps: Map<String, AppAvailability>, 
             NameField(name, { name = it }, "Nome da câmera")
             NameField(location, { location = it }, "Local (opcional)")
             IdentifyCameraApp(enabled = !busy, onIdentified = { providerId = it?.id.orEmpty() })
-            Text("Aplicativo indicado no manual", style = MaterialTheme.typography.titleMedium)
+            Text("Fabricante indicado no manual", style = MaterialTheme.typography.titleMedium)
             Providers.all.forEach { provider ->
                 Surface(shape = RoundedCornerShape(14.dp), color = if (providerId == provider.id) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surface,
                     modifier = Modifier.fillMaxWidth().clickable(role = Role.RadioButton, enabled = !busy) { providerId = provider.id }) {
@@ -331,21 +304,7 @@ private fun SetupScreen(draft: CameraDraft, apps: Map<String, AppAvailability>, 
                         Spacer(Modifier.width(12.dp))
                         Column {
                             Text(provider.name, fontWeight = FontWeight.SemiBold)
-                            Text(when (apps[provider.id]) {
-                                AppAvailability.READY -> "Instalado neste aparelho"
-                                AppAvailability.UNAVAILABLE -> "Instalado, mas indisponível"
-                                else -> "Instalação necessária"
-                            }, style = MaterialTheme.typography.bodySmall)
                         }
-                    }
-                }
-            }
-            Providers.find(providerId)?.takeIf { !Providers.isCatalogued(it) }?.let { candidate ->
-                Surface(shape = RoundedCornerShape(14.dp), color = MaterialTheme.colorScheme.secondaryContainer) {
-                    Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("Pacote encontrado no link: ${candidate.packageName}", fontWeight = FontWeight.SemiBold)
-                        Text("Fabricante e compatibilidade ainda não verificados. Confira no manual antes de instalar ou continuar.",
-                            style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -353,30 +312,10 @@ private fun SetupScreen(draft: CameraDraft, apps: Map<String, AppAvailability>, 
                 enabled = name.isNotBlank() && Providers.find(providerId) != null && !busy, modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) { Text("Continuar") }
         } else {
             val provider = requireNotNull(Providers.find(draft.providerId))
-            val availability = apps[provider.id] ?: AppAvailability.MISSING
-            if (!Providers.isCatalogued(provider)) {
-                Text("Pacote identificado pelo link da loja, ainda sem conector ou fabricante validado. Confirme o aplicativo antes de prosseguir.",
-                    color = MaterialTheme.colorScheme.error)
-            }
             Text(draft.name, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
             Text(listOf(draft.location, provider.name).filter { it.isNotBlank() }.joinToString(" · "), color = MaterialTheme.colorScheme.primary)
-            SetupStep("1", "Configure no ${provider.name}",
-                if (availability == AppAvailability.MISSING) "Instale o aplicativo oficial e adicione sua câmera nele. Se já instalou pelo fabricante, volte a esta tela."
-                else "Abra o aplicativo oficial e adicione sua câmera. Se ela já está configurada, confira se a imagem aparece.")
-            when (availability) {
-                AppAvailability.READY -> OutlinedButton(onClick = { onOpen(provider) }, enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) { Text("Abrir ${provider.name}") }
-                AppAvailability.MISSING -> Button(onClick = { onInstall(provider) }, enabled = !busy,
-                    modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) { Text("Instalar ${provider.name}") }
-                AppAvailability.UNAVAILABLE -> Text("O aplicativo está desativado ou não pode ser aberto. Verifique-o nas configurações do Android e volte aqui.", color = MaterialTheme.colorScheme.error)
-            }
-            SetupStep("2", "Volte e salve o acesso", "Quando a câmera estiver funcionando, volte ao Enterprise Cams e confirme abaixo. Seu cadastro fica guardado enquanto isso.")
-            Surface(shape = RoundedCornerShape(16.dp), color = MaterialTheme.colorScheme.surface) {
-                Text("Nesta versão, o acesso abre o ${provider.name}. Nele, selecione a câmera ${draft.name}.", Modifier.padding(18.dp), color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-            Button(onClick = onFinish, enabled = availability == AppAvailability.READY && !busy,
-                modifier = Modifier.fillMaxWidth().heightIn(min = 54.dp)) { Text("Concluí a configuração") }
-            TextButton(onClick = { onContinue(draft.copy(setupStarted = false)) }, enabled = !busy) { Text("Editar nome ou aplicativo") }
+            Text("Integração direta com ${provider.name} ainda não disponível nesta compilação. Seu cadastro permanece como rascunho.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            TextButton(onClick = { onContinue(draft.copy(setupStarted = false)) }, enabled = !busy) { Text("Editar nome ou fabricante") }
         }
         TextButton(onClick = { discard = true }, enabled = !busy) { Text("Descartar este cadastro") }
     }
