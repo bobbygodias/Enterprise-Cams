@@ -149,3 +149,7 @@ Porta o visualizador Media3 da PR #2 para a base com QR aberto da PR #7, mantend
 
 ## 28/11/2026 — renderização P2P nativa (PR #10)
 O fluxo de vídeo de conta agora aceita um renderizador Android nativo fornecido pelo SDK autorizado, além de HLS/HTTPS e RTSP LAN. O visualizador hospeda a View dentro do app, libera a instância ao trocar/encerrar o vídeo e trata falha de inicialização sem expor dados do fabricante. Dois testes instrumentados com renderizador sintético verificam montagem, troca, encerramento e falha. Não são testes de streaming real. O contrato NativeVendorPlayback exige instância nova por solicitação, alocação de recursos somente na montagem e liberação mesmo após inicialização parcial. Permanecem necessários os drivers concretos Yoosee e Hilevel e a validação da conta/câmera. Não confundir esta entrega com beta cloud funcional.
+
+
+## 28/11/2026 — identidade visual recuperada
+Restaurados os blobs do logotipo circular e do ícone adaptativo da revisão 669a5c1, cuja identidade aprovada consta no checkpoint de 27/09. A branch de novembro continha um blob de imagem diferente. Recuperação de arte anterior, não novo design. Verificação visual da compilação em aparelho ainda pendente. Esta correção não completa a integração cloud.
