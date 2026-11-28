@@ -76,6 +76,23 @@ internal class GwellLoginTransport(
     suspend fun login(jsonBody: ByteArray): OfficialCloudHttp.Response =
         http.post(request(jsonBody))
 
+    /** Construct and send the account body; the password encoding and registration
+     * must be supplied by the authorized SDK/client configuration. */
+    suspend fun loginAccount(
+        payload: GwellAccountPayload,
+        mode: GwellAccountPayload.Mode,
+        account: String,
+        passwordField: String,
+        mobileArea: String? = null,
+    ): OfficialCloudHttp.Response {
+        val body = payload.encode(mode, account, passwordField, mobileArea)
+        try {
+            return login(body)
+        } finally {
+            body.fill(0)
+        }
+    }
+
     companion object {
         const val HOST = "openapi-iot.cloudlinks.cn"
         const val LOGIN_PATH = "/openapi/app/user/login/account"
