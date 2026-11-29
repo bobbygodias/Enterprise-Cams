@@ -68,7 +68,7 @@ internal class GwellSdkClient(private val application: Application) {
         for (key in listOf("productId", "appVersion", "language", "region")) required(key)
         required("platform").toInt()
         required("versionFuncSupport").toLong()
-        Class.forName(initializerClass, false, application.classLoader)
+        GwellRegistration.resolve(Class.forName(initializerClass, false, application.classLoader))
         Class.forName(accountClass, false, application.classLoader)
         if (hasFlowApi()) {
             loginRegion()
@@ -192,7 +192,7 @@ internal class GwellSdkClient(private val application: Application) {
             val mgr = checkNotNull(manager)
             type(accountClass).getMethod("setAccessInfo", stringType, stringType).invoke(mgr, opened.accessId, opened.token)
             try {
-                type(initializerClass).getMethod("register", Long::class.javaPrimitiveType, stringType)
+                GwellRegistration.resolve(type(initializerClass))
                     .invoke(checkNotNull(initializer), opened.accessId.toLong(), opened.token)
                 session = opened
                 refresh()
