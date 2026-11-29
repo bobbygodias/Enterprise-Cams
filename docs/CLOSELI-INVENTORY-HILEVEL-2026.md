@@ -1,0 +1,7 @@
+# Hilevel 1.20261113.459 — atualização do contrato de inventário
+
+Leitura direta de instruções DEX em classes9.dex do base.apk fornecido. Option.getDeviceList constrói JSON com token, clientId, timestamp (string), useremail, oemcode, did (vazio), deviceid opcional e settingCodes. Envia a /lecam/service/device/deviceListApp via IDns.getPurchaseServer(), com jsonObject= e DES/ECB/PKCS5Padding, saída hexadecimal maiúscula. GetDeviceListResult contém failflag e devicelist. A interface usa ainda configurações de suporte e um campo opcional em getCommonParams; o cliente independente pede somente inventário com settingCodes vazio, hipótese a validar. Não inclui consultas de compra nem alteração de assinatura.
+
+Session.login inclui countryCode numérico na assinatura, além dos campos existentes; o valor aceito pelo Hilevel real precisa ser confirmado. O teste usa 55 apenas como dado sintético. O host de compras deve vir da configuração autorizada e não é necessariamente o host de descoberta. A configuração não é pedida ao usuário. A rota anterior /lecam/service/device/deviceList não foi usada pelo método atual examinado.
+
+O teste local verifica os campos após descriptografar o corpo e o host correto. O comportamento em servidor real ainda não está comprovado. O cliente continua dependente de configuração de aplicação aceita pela nuvem e da validação de login e relay; não foi criado APK funcional nesta alteração.

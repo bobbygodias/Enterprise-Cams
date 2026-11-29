@@ -24,9 +24,11 @@ internal class CloseliCloudClient(
         val apiHost: String, val discoveryHost: String,
         val productKey: String, val productSecret: String, val inventoryKey: ByteArray,
         val relayRegistrationId: String = "",
+        val purchaseHost: String = discoveryHost,
+        val countryCode: Int? = null,
     ) {
         init {
-            require(listOf(apiHost, discoveryHost).all { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9.-]*")) })
+            require(listOf(apiHost, discoveryHost, purchaseHost).all { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9.-]*")) })
             require(productKey.isNotBlank() && productSecret.isNotBlank())
             require(inventoryKey.size == 8)
         }
@@ -47,6 +49,7 @@ internal class CloseliCloudClient(
             "device_name" to installationId, "email" to email.trim(),
             "login_type" to "0", "password" to password
         )
+        config.countryCode?.let { fields["countryCode"] = it.toString() }
         fields["sig"] = signature(fields, config.productSecret)
         val result = transport.post(config.apiHost, "/core/v1/auth/login", fields)
         val token = result.string("token")?.takeIf { it.isNotBlank() }
@@ -55,9 +58,9 @@ internal class CloseliCloudClient(
     }
 
     suspend fun cameras(session: Session): List<Camera> = withContext(Dispatchers.IO) {
-        val payload = buildJsonObject { put("token", session.token) }.toString()
-        val result = transport.post(config.discoveryHost, "/lecam/service/device/deviceList",
-            mapOf("jsonObject" to encryptInventory(payload, config.inventoryKey)))
+        val payload = inventoryPayload(session, config.productKey, System.currentTimeMillis())
+        val result = transport.post(config.purchaseHost, "/lecam/service/device/deviceListApp",
+            mapOf("jsonObject" to encryptInventory(payload.toString(), config.inventoryKey)))
         check(result.string("failflag") == "0") { "Closeli recusou o inventário." }
         val devices = result["devicelist"] as? JsonArray ?: error("Inventário Closeli inválido.")
         devices.mapNotNull { row ->
@@ -102,10 +105,21 @@ internal class CloseliCloudClient(
             return MessageDigest.getInstance("MD5").digest(canonical.toByteArray(StandardCharsets.UTF_8)).hex()
         }
 
+        internal fun inventoryPayload(session: Session, productKey: String, timestamp: Long): JsonObject =
+            buildJsonObject {
+                put("token", session.token)
+                put("clientId", productKey)
+                put("timestamp", timestamp.toString())
+                put("useremail", session.email)
+                put("oemcode", productKey)
+                put("did", "")
+                put("settingCodes", buildJsonArray {})
+            }
+
         internal fun encryptInventory(payload: String, key: ByteArray): String =
             Cipher.getInstance("DES/ECB/PKCS5Padding").run {
                 init(Cipher.ENCRYPT_MODE, SecretKeySpec(key, "DES"))
-                doFinal(payload.toByteArray(StandardCharsets.UTF_8)).hex()
+                doFinal(payload.toByteArray(StandardCharsets.UTF_8)).hex().uppercase(Locale.ROOT)
             }
     }
 

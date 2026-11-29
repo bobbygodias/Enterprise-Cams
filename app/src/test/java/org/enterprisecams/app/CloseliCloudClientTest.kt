@@ -7,7 +7,7 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class CloseliCloudClientTest {
-    private val config = CloseliCloudClient.Config("api.example.org", "esd.example.org", "test-client", "synthetic-secret", "12345678".toByteArray())
+    private val config = CloseliCloudClient.Config("api.example.org", "esd.example.org", "test-client", "synthetic-secret", "12345678".toByteArray(), purchaseHost = "purchase.example.org", countryCode = 55)
 
     @Test fun authenticatesAndReturnsOnlyCloudInventory() = runBlocking {
         val paths = mutableListOf<String>()
@@ -18,12 +18,25 @@ class CloseliCloudClientTest {
                     assertEquals("api.example.org", host)
                     assertEquals("test@example.org", fields["email"])
                     assertEquals("synthetic-password", fields["password"])
+                    assertEquals("55", fields["countryCode"])
                     assertTrue(fields["sig"]!!.matches(Regex("[0-9a-f]{32}")))
                     Json.parseToJsonElement("""{"token":"synthetic-session","uid":123,"unifiedId":"user"}""").jsonObject
                 }
-                "/lecam/service/device/deviceList" -> {
-                    assertEquals("esd.example.org", host)
-                    assertEquals(CloseliCloudClient.encryptInventory("""{"token":"synthetic-session"}""", config.inventoryKey), fields["jsonObject"])
+                "/lecam/service/device/deviceListApp" -> {
+                    assertEquals("purchase.example.org", host)
+                    val encrypted = checkNotNull(fields["jsonObject"])
+                    assertTrue(encrypted.matches(Regex("[0-9A-F]+")))
+                    val raw = encrypted.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+                    val cipher = javax.crypto.Cipher.getInstance("DES/ECB/PKCS5Padding")
+                    cipher.init(javax.crypto.Cipher.DECRYPT_MODE, javax.crypto.spec.SecretKeySpec(config.inventoryKey, "DES"))
+                    val payload = Json.parseToJsonElement(cipher.doFinal(raw).toString(Charsets.UTF_8)).jsonObject
+                    assertEquals("synthetic-session", payload["token"]?.jsonPrimitive?.content)
+                    assertEquals("test-client", payload["clientId"]?.jsonPrimitive?.content)
+                    assertEquals("test-client", payload["oemcode"]?.jsonPrimitive?.content)
+                    assertEquals("test@example.org", payload["useremail"]?.jsonPrimitive?.content)
+                    assertEquals("", payload["did"]?.jsonPrimitive?.content)
+                    assertTrue(payload["timestamp"]?.jsonPrimitive?.content?.toLongOrNull() != null)
+                    assertEquals(0, payload["settingCodes"]?.jsonArray?.size)
                     Json.parseToJsonElement("""{"failflag":"0","devicelist":[{"deviceid":"camera-1","devicename":"Portão","onlineStatus":1}]}""").jsonObject
                 }
                 "/lookup/v6/getRelayIPList" -> Json.parseToJsonElement("""{"data":{"camera-1":[{"public_ip":"relay.example.org","download_port":50321}]}}""").jsonObject
@@ -34,7 +47,7 @@ class CloseliCloudClientTest {
         val cameras = client.cameras(session)
         assertEquals("Portão", cameras.single().name)
         assertEquals("relay.example.org", client.relay(session, cameras.single()).host)
-        assertEquals(listOf("/core/v1/auth/login", "/lecam/service/device/deviceList", "/lecam/service/device/deviceList", "/lookup/v6/getRelayIPList"), paths)
+        assertEquals(listOf("/core/v1/auth/login", "/lecam/service/device/deviceListApp", "/lecam/service/device/deviceListApp", "/lookup/v6/getRelayIPList"), paths)
     }
 
     @Test fun failedAuthenticationCannotCreateSession() = runBlocking {

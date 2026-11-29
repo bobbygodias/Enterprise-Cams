@@ -13,7 +13,9 @@ internal object CloseliClientConfig {
         CloseliCloudClient(CloseliCloudClient.Config(
             value("apiHost"), value("discoveryHost"), value("productKey"),
             value("productSecret"), value("inventoryKey").toByteArray(Charsets.UTF_8),
-            value("relayRegistrationId")
+            value("relayRegistrationId"),
+            purchaseHost = value("purchaseHost"),
+            countryCode = value("countryCode").toInt()
         ))
     }.getOrNull()
 }
