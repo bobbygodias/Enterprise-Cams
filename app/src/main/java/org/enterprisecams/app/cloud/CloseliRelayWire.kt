@@ -98,11 +98,16 @@ internal object CloseliRelayWire {
 
     fun keepalive(pong: Boolean): ByteArray = envelope(if (pong) 6 else 5, 6, encode { number(1, 0) })
 
-    fun jpeg(message: Message): ByteArray? {
+    fun videoPayload(message: Message): ByteArray? {
         if (message.number(1) != 4L) return null
         val media = message.bytes(5)?.let(::parse) ?: return null
         if (media.number(1) != 2L) return null
-        val data = media.bytes(8) ?: return null
+        return media.bytes(8)?.takeIf { it.isNotEmpty() }
+    }
+
+    fun jpeg(message: Message): ByteArray? = videoPayload(message)?.let(::jpegBytes)
+
+    fun jpegBytes(data: ByteArray): ByteArray? {
         var start = -1
         for (i in 0 until data.size - 1) {
             if (data[i] == 0xff.toByte() && data[i + 1] == 0xd8.toByte()) { start = i; break }

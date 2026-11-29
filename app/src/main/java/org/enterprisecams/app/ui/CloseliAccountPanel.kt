@@ -2,6 +2,8 @@ package org.enterprisecams.app.ui
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.view.SurfaceView
+import android.view.SurfaceHolder
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
@@ -16,6 +18,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.repeatOnLifecycle
@@ -114,25 +117,49 @@ private fun CloseliVideoPanel(client: CloseliCloudClient, session: CloseliCloudC
     var frame by remember(camera) { mutableStateOf<Bitmap?>(null) }
     var error by remember(camera) { mutableStateOf(false) }
     var retry by remember(camera) { mutableIntStateOf(0) }
-    LaunchedEffect(owner, camera, retry) {
+    var surface by remember(camera) { mutableStateOf<android.view.Surface?>(null) }
+    var live by remember(camera) { mutableStateOf(false) }
+    LaunchedEffect(owner, camera, retry, surface) {
+        val target = surface ?: return@LaunchedEffect
         owner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            frame = null; error = false
+            frame = null; error = false; live = false
+            val decoder = CloseliVideoDecoder(target)
             try {
-                client.liveFrames(session, camera)
-                    .mapNotNull { BitmapFactory.decodeByteArray(it, 0, it.size) }
-                    .flowOn(Dispatchers.Default).conflate().collect { frame = it }
+                client.liveFrames(session, camera).collect { packet ->
+                    val jpeg = CloseliRelayWire.jpegBytes(packet)
+                    if (jpeg != null) {
+                        val bitmap = withContext(Dispatchers.Default) { BitmapFactory.decodeByteArray(jpeg, 0, jpeg.size) }
+                        if (bitmap != null) { frame = bitmap; live = true }
+                    } else {
+                        val rendered = withContext(Dispatchers.Default) { decoder.decode(packet) }
+                        if (rendered) { frame = null; live = true }
+                    }
+                }
             } catch (e: CancellationException) { throw e }
-            catch (_: Exception) { error = true }
-            finally { frame = null }
+            catch (_: Exception) { error = true; live = false }
+            finally {
+                withContext(NonCancellable + Dispatchers.Default) { decoder.close() }
+                frame = null
+            }
         }
     }
     Dialog(onDismissRequest = dismiss) {
         Surface(shape = MaterialTheme.shapes.large) {
             Column(Modifier.fillMaxWidth().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text(camera.name, style = MaterialTheme.typography.titleLarge)
-                val current = frame
-                if (current != null) Image(current.asImageBitmap(), "Vídeo da câmera", Modifier.fillMaxWidth().aspectRatio(16f / 9f))
-                else Text(if (error) "A transmissão Hilevel não pôde ser iniciada." else "Conectando à câmera…")
+                Box(Modifier.fillMaxWidth().aspectRatio(16f / 9f)) {
+                    AndroidView(factory = { context ->
+                        SurfaceView(context).apply {
+                            holder.addCallback(object : SurfaceHolder.Callback {
+                                override fun surfaceCreated(holder: SurfaceHolder) { surface = holder.surface }
+                                override fun surfaceChanged(holder: SurfaceHolder, format: Int, width: Int, height: Int) = Unit
+                                override fun surfaceDestroyed(holder: SurfaceHolder) { surface = null }
+                            })
+                        }
+                    }, modifier = Modifier.fillMaxSize())
+                    frame?.let { Image(it.asImageBitmap(), "Vídeo da câmera", Modifier.fillMaxSize()) }
+                }
+                if (!live) Text(if (error) "A transmissão Hilevel não pôde ser iniciada." else "Conectando à câmera…")
                 if (error) TextButton(onClick = { retry++ }) { Text("Tentar novamente") }
                 TextButton(onClick = dismiss) { Text("Fechar vídeo") }
             }

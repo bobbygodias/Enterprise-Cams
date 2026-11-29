@@ -1,7 +1,6 @@
 package org.enterprisecams.app.cloud
 
 import kotlinx.coroutines.*
-import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.*
 import kotlinx.serialization.json.*
 import kotlin.random.Random
@@ -88,11 +87,11 @@ internal class CloseliLiveSession(
                     while (isActive) {
                         val msg = data.receive()
                         if (msg.number(1) == 5L) data.send(CloseliRelayWire.keepalive(true))
-                        CloseliRelayWire.jpeg(msg)?.let {
+                        CloseliRelayWire.videoPayload(msg)?.let {
                             lastFrame = System.nanoTime()
-                            trySend(it)
+                            send(it)
                         }
-                        check(System.nanoTime() - lastFrame < 30_000_000_000L) { "Câmera não enviou imagens JPEG compatíveis." }
+                        check(System.nanoTime() - lastFrame < 30_000_000_000L) { "Câmera não enviou pacotes de vídeo." }
                     }
                 } finally {
                     reader.cancel(); ping.cancel()
@@ -101,5 +100,5 @@ internal class CloseliLiveSession(
                 }
             } finally { runCatching { data.close() } }
         } finally { runCatching { control.close() } }
-    }.buffer(Channel.CONFLATED).flowOn(Dispatchers.IO)
+    }.buffer(4).flowOn(Dispatchers.IO)
 }
