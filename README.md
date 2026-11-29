@@ -6,8 +6,10 @@ Projeto Android open source para organizar acessos a câmeras e evoluir para int
 
 - Cadastro local de câmeras por nome e local, com busca, favoritos e backup JSON.
 - Identificação offline dos aplicativos conhecidos por nome, pacote, QR ou alguns esquemas já estudados. QR desconhecido não é aberto automaticamente nem usado para adivinhar o fabricante.
-- Abertura do aplicativo de câmera quando ele já está instalado. Para obter aplicativos ausentes, consulte os canais oficiais indicados pelo fabricante e o manual da câmera; o Enterprise Cams não encaminha para lojas nem baixa APKs.
-- A abertura do app do fabricante não comprova integração de vídeo por câmera. Veja `docs/INTEGRACOES.md` para o estado e as limitações verificáveis.
+- Sem abertura de aplicativos externos, loja ou download de APKs de terceiros.
+- Yoosee/Gwell: o inventário retornado pela conta autenticada aparece no painel; tocar em uma câmera seleciona seu ID no player do SDK. A sessão permanece em memória ao fechar o diálogo de conta; logout limpa a sessão. Requer SDK e configuração de cliente compatíveis, não incluídos no build público.
+- Hilevel/Closeli: contrato de login modelado, mas integração de autenticação, inventário e player não implementada. Não há beta funcional das duas nuvens.
+- O manifesto aponta diretamente para o recurso de identidade existente `enterprise_badge`, sem criar outro logotipo.
 
 ## Compilar e testar
 

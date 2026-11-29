@@ -38,6 +38,7 @@ import org.enterprisecams.app.BuildConfig
 import org.enterprisecams.app.HubViewModel
 import org.enterprisecams.app.R
 import org.enterprisecams.app.data.*
+import org.enterprisecams.app.cloud.GwellCamera
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -47,6 +48,8 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
     val snackbar = remember { SnackbarHostState() }
     var showSetup by rememberSaveable { mutableStateOf(false) }
     var gwellAccount by remember { mutableStateOf(false) }
+    var gwellCameras by remember { mutableStateOf<List<GwellCamera>?>(null) }
+    var gwellSelected by remember { mutableStateOf<GwellCamera?>(null) }
     var about by rememberSaveable { mutableStateOf(false) }
     var backupMenu by remember { mutableStateOf(false) }
     var backupInfo by remember { mutableStateOf(false) }
@@ -128,6 +131,8 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
                 )
                 else -> HomeScreen(
                     cameras = ui.hub.cameras, draft = ui.hub.draft, enabled = !ui.busy,
+                    cloudCameras = gwellCameras, onCloudAccount = { gwellAccount = true },
+                    onCloudOpen = { gwellSelected = it },
                     onAdd = { vm.startDraft(); showSetup = true }, onResumeDraft = { showSetup = true },
                     onOpen = { vm.message("Integração direta ainda não disponível para este fabricante.") },
                     onFavorite = { vm.favorite(it.id) }, onEdit = { editCamera = it }, onRemove = { deleteCamera = it },
@@ -137,7 +142,10 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
         }
     }
 
-    if (gwellAccount) GwellAccountPanel { gwellAccount = false }
+    // Keep the SDK client and account state alive when its dialog is closed.
+    GwellAccountPanel(visible = gwellAccount, cameras = gwellCameras,
+        onCameras = { gwellCameras = it }, selected = gwellSelected,
+        onSelected = { gwellSelected = it }, onDismiss = { gwellAccount = false })
     editCamera?.let { camera ->
         EditDialog(camera, onDismiss = { editCamera = null }, onSave = { name, location ->
             vm.edit(camera.id, name, location); editCamera = null
@@ -164,7 +172,7 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
             Text("Suas câmeras, organizadas por você.", fontWeight = FontWeight.Bold)
             Text("Versão ${BuildConfig.VERSION_NAME} · primeira versão de testes")
             Text("O painel guarda nomes, locais e favoritos neste aparelho. Não possui anúncios, conta própria nem telemetria.")
-            Text("A integração direta com os fabricantes ainda não está disponível nesta compilação.")
+            Text("Yoosee: integração condicionada ao SDK e à configuração de cliente. Hilevel: integração direta ainda não concluída.")
             Text("O projeto utilizará os serviços existentes dos fabricantes sem exigir seus aplicativos.")
             Text("Código aberto · licença CC0\nBobby Dias & Andrew Vox")
         } }, confirmButton = { TextButton(onClick = { about = false }) { Text("Fechar") } })
@@ -174,6 +182,7 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
 @Composable
 private fun HomeScreen(
     cameras: List<CameraEntry>, draft: CameraDraft?, enabled: Boolean,
+    cloudCameras: List<GwellCamera>?, onCloudAccount: () -> Unit, onCloudOpen: (GwellCamera) -> Unit,
     onAdd: () -> Unit, onResumeDraft: () -> Unit, onOpen: (CameraEntry) -> Unit,
     onFavorite: (CameraEntry) -> Unit, onEdit: (CameraEntry) -> Unit, onRemove: (CameraEntry) -> Unit,
 ) {
@@ -198,6 +207,25 @@ private fun HomeScreen(
                 Text("Minhas câmeras", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
                 Spacer(Modifier.height(6.dp))
                 Text(if (cameras.isEmpty()) "Cada lugar, ao seu alcance." else "${cameras.size} ${if (cameras.size == 1) "acesso salvo" else "acessos salvos"} neste aparelho.", color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
+        item {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Câmeras da nuvem", style = MaterialTheme.typography.titleLarge)
+                Button(onClick = onCloudAccount, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Text(if (cloudCameras == null) "Conectar conta Yoosee" else "Gerenciar conta Yoosee")
+                }
+                if (cloudCameras != null && cloudCameras.isEmpty()) {
+                    Text("Nenhuma câmera retornada pela conta Yoosee.")
+                }
+            }
+        }
+        items(cloudCameras.orEmpty(), key = { "gwell:" + it.id }) { camera ->
+            Card(onClick = { onCloudOpen(camera) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(camera.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Yoosee · câmera da conta", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
         if (draft != null) item {

@@ -20,6 +20,15 @@ class CameraFlowTest {
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Suas câmeras, no mesmo lugar.").fetchSemanticsNodes().isNotEmpty() }
     }
 
+    @Test fun launcherUsesProjectBadgeAndAccountIsAccessibleFromHome() {
+        val app = context.applicationInfo
+        Assert.assertEquals(R.drawable.enterprise_badge, app.icon)
+        rule.onNodeWithText("Conectar conta Yoosee").performScrollTo().performClick()
+        rule.onNodeWithText("Conta Yoosee").assertExists()
+        rule.onNodeWithText("Fechar").performClick()
+        rule.onNodeWithText("Conectar conta Yoosee").assertExists()
+    }
+
     @Test fun manufacturerSelectionDoesNotRequireOrLaunchVendorApp() {
         rule.onNodeWithText("Adicionar câmera").performScrollTo().performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Nome da câmera").fetchSemanticsNodes().isNotEmpty() }

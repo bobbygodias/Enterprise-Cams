@@ -23,7 +23,14 @@ import kotlinx.coroutines.launch
 import org.enterprisecams.app.cloud.*
 
 @Composable
-internal fun GwellAccountPanel(onDismiss: () -> Unit) {
+internal fun GwellAccountPanel(
+    visible: Boolean,
+    cameras: List<GwellCamera>?,
+    onCameras: (List<GwellCamera>?) -> Unit,
+    selected: GwellCamera?,
+    onSelected: (GwellCamera?) -> Unit,
+    onDismiss: () -> Unit,
+) {
     val context = LocalContext.current
     val client = remember { GwellSdkClient(context.applicationContext as Application) }
     val scope = rememberCoroutineScope()
@@ -32,14 +39,12 @@ internal fun GwellAccountPanel(onDismiss: () -> Unit) {
     var password by remember { mutableStateOf("") }
     var phoneLogin by remember { mutableStateOf(false) }
     var area by remember { mutableStateOf("55") }
-    var cameras by remember { mutableStateOf<List<GwellCamera>?>(null) }
-    var selected by remember { mutableStateOf<GwellCamera?>(null) }
     var busy by remember { mutableStateOf(false) }
     var error by remember { mutableStateOf<String?>(null) }
     DisposableEffect(client) {
         onDispose { runCatching { client.clearSession() } }
     }
-    Dialog(onDismissRequest = { if (!busy) onDismiss() }) {
+    if (visible) Dialog(onDismissRequest = { if (!busy) { password = ""; onDismiss() } }) {
         Surface(shape = MaterialTheme.shapes.large) {
             Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).imePadding().padding(20.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
@@ -62,7 +67,8 @@ internal fun GwellAccountPanel(onDismiss: () -> Unit) {
                         password = ""
                         busy = true; error = null
                         scope.launch {
-                            try { cameras = client.login(account, pass, if (phoneLogin) area else null) }
+                            try { onCameras(client.login(account, pass, if (phoneLogin) area else null)) }
+                            catch (_: kotlinx.coroutines.TimeoutCancellationException) { error = "O serviço não respondeu a tempo." }
                             catch (e: CancellationException) { throw e }
                             catch (_: Exception) { error = "Não foi possível autenticar e obter as câmeras no serviço Gwell." }
                             catch (_: LinkageError) { error = "Bibliotecas do SDK incompatíveis com este aparelho." }
@@ -71,14 +77,15 @@ internal fun GwellAccountPanel(onDismiss: () -> Unit) {
                     }) { Text("Entrar") }
                 } else {
                     Text("Câmeras da conta")
-                    if (cameras!!.isEmpty()) Text("Nenhuma câmera retornada pelo fabricante.")
-                    cameras!!.forEach { camera ->
-                        OutlinedButton(onClick = { selected = camera }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(camera.name) }
+                    if (cameras.isEmpty()) Text("Nenhuma câmera retornada pelo fabricante.")
+                    cameras.forEach { camera ->
+                        OutlinedButton(onClick = { onSelected(camera); onDismiss() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(camera.name) }
                     }
                     TextButton(enabled = !busy, onClick = {
                         busy = true; error = null
                         scope.launch {
-                            try { cameras = client.refresh() }
+                            try { onCameras(client.refresh()) }
+                            catch (_: kotlinx.coroutines.TimeoutCancellationException) { error = "O serviço não respondeu a tempo." }
                             catch (e: CancellationException) { throw e }
                             catch (_: Exception) { error = "Não foi possível atualizar o inventário." }
                             finally { busy = false }
@@ -88,19 +95,20 @@ internal fun GwellAccountPanel(onDismiss: () -> Unit) {
                         busy = true
                         scope.launch {
                             try { client.logout() }
+                            catch (_: kotlinx.coroutines.TimeoutCancellationException) { error = "O serviço não respondeu a tempo." }
                             catch (e: CancellationException) { throw e }
                             catch (_: Exception) { error = "Sessão local encerrada; saída remota não confirmada." }
-                            finally { cameras = null; busy = false }
+                            finally { onSelected(null); onCameras(null); busy = false }
                         }
                     }) { Text("Sair da conta") }
                 }
                 if (busy) LinearProgressIndicator(Modifier.fillMaxWidth())
                 error?.let { Text(it, color = MaterialTheme.colorScheme.error) }
-                TextButton(enabled = !busy, onClick = onDismiss) { Text("Fechar") }
+                TextButton(enabled = !busy, onClick = { password = ""; onDismiss() }) { Text("Fechar") }
             }
         }
     }
-    selected?.let { camera -> GwellLivePanel(client, camera, onDismiss = { selected = null }) }
+    selected?.let { camera -> GwellLivePanel(client, camera, onDismiss = { onSelected(null) }) }
 }
 
 @Composable
