@@ -42,9 +42,15 @@ internal class GwellSdkClient(private val application: Application) {
     }
 
     fun isProvisioned(): Boolean = try {
-        application.assets.open("enterprise-vendor/gwell.json").close()
+        GwellPlatformArguments.from(config)
+        for (key in listOf("productId", "appVersion", "language", "region")) required(key)
+        required("platform").toInt()
+        required("versionFuncSupport").toLong()
         Class.forName(initializerClass, false, application.classLoader)
         Class.forName(accountClass, false, application.classLoader)
+        Class.forName(callbackClass, false, application.classLoader)
+        Class.forName("com.jwkj.iotvideo.player.LivePlayer", false, application.classLoader)
+        Class.forName("com.gw.player.render.GwVideoView", false, application.classLoader)
         true
     } catch (_: Exception) { false } catch (_: LinkageError) { false }
 
@@ -83,7 +89,7 @@ internal class GwellSdkClient(private val application: Application) {
             .invoke(mgr, required("productId"), application.packageName, required("appVersion"),
                 required("platform").toInt(), false, required("language"), required("region"), ability)
         accountType.getMethod("setPlatformInfo", stringType, stringType, stringType)
-            .invoke(mgr, required("appId"), required("appName"), required("appToken"))
+            .invoke(mgr, *GwellPlatformArguments.from(config))
         accountType.getMethod("setBaseUrl", stringType).invoke(mgr, "https://openapi-iot.cloudlinks.cn/")
         accountType.getMethod("setGlobalUniqueId", stringType).invoke(mgr, installationId)
         initializer = init
