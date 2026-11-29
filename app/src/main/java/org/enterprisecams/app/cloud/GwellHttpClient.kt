@@ -31,12 +31,29 @@ internal class GwellHttpClient(
             transport.execute(request, body, request.headers + signed)
         }
 
-    suspend fun login(mode: GwellHttpContract.LoginMode, account: String, encodedPassword: String,
+    suspend fun login(mode: GwellHttpContract.LoginMode, account: String, password: String,
                       installationId: String, region: String, mobileArea: String? = null): GwellSession =
-        GwellResponse.session(execute(GwellHttpContract.login(mode, account, encodedPassword, installationId, region, mobileArea), null))
+        GwellResponse.session(execute(GwellHttpContract.login(mode, account, GwellPassword.encode(password), installationId, region, mobileArea), null))
 
     suspend fun inventoryPage(session: GwellSession, cursor: String? = null): List<GwellCamera> =
         GwellResponse.cameras(execute(GwellHttpContract.inventory(cursor), session))
+
+    companion object {
+        /** The build's authorized registration supplies application parameters.
+         * The end user is never asked for these or for an API URL. */
+        fun fromRegistration(config: JsonObject, installationId: String, region: String): GwellHttpClient {
+            fun required(key: String): String = (config[key] as? JsonPrimitive)?.contentOrNull
+                ?.takeIf { it.isNotBlank() } ?: error("Registro HTTP Gwell incompleto.")
+            return GwellHttpClient(GwellAnonymousLoginSigner(
+                applicationId = required("appId"),
+                protocolAppVersion = required("appVersion"),
+                anonymousAccessId = required("anonymousAccessId"),
+                anonymousKey = required("anonymousKey"),
+                area = region,
+                installationId = installationId
+            ))
+        }
+    }
 
     private object HttpsTransport : Transport {
         override fun execute(request: GwellHttpContract.Request, body: ByteArray, headers: Map<String, String>): JsonObject {

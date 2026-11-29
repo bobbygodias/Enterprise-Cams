@@ -177,18 +177,33 @@ internal class GwellSdkClient(private val application: Application) {
             setup()
             // The vendor SDK's login adapter accepts its own password representation.
             // Invoke that SDK utility rather than reimplementing or guessing the encoding.
-            val pwd = type("com.tencentcs.iotvideo.http.utils.HttpUtils").getMethod("md5", stringType)
-                .invoke(null, password) as String
             val user = account.trim()
-            val (method, args) = when {
-                '@' in user -> "emailLogin" to listOf(user, pwd, installationId)
-                phoneArea != null -> "mobileLogin" to listOf(user, phoneArea, pwd, installationId)
-                user.all { it in '0'..'9' } -> "userIdLogin" to listOf(user, pwd, installationId)
+            val mode = when {
+                '@' in user -> GwellHttpContract.LoginMode.EMAIL
+                phoneArea != null -> GwellHttpContract.LoginMode.MOBILE
+                user.all { it in '0'..'9' } -> GwellHttpContract.LoginMode.USER_ID
                 else -> error("Informe ID numérico, e-mail ou telefone com DDI.")
             }
-            val requestArgs = if (hasFlowApi() || callbackLoginUsesRegion()) args + loginRegion() else args
-            val response = request(method, *requestArgs.toTypedArray())
-            val opened = GwellResponse.session(response)
+            // If a registration explicitly provisions the independent HTTP
+            // path, use it for authentication. The existing authorized SDK
+            // remains responsible for inventory, media registration and logout.
+            // Do not silently fall back on authentication rejection.
+            val registration = config["httpRegistration"] as? JsonObject
+            val opened = if (registration != null) {
+                val http = GwellHttpClient.fromRegistration(registration, installationId, loginRegion())
+                http.login(mode, user, password, installationId, loginRegion(),
+                    phoneArea.takeIf { mode == GwellHttpContract.LoginMode.MOBILE })
+            } else {
+                val pwd = type("com.tencentcs.iotvideo.http.utils.HttpUtils").getMethod("md5", stringType)
+                    .invoke(null, password) as String
+                val (method, args) = when (mode) {
+                    GwellHttpContract.LoginMode.EMAIL -> "emailLogin" to listOf(user, pwd, installationId)
+                    GwellHttpContract.LoginMode.MOBILE -> "mobileLogin" to listOf(user, checkNotNull(phoneArea), pwd, installationId)
+                    GwellHttpContract.LoginMode.USER_ID -> "userIdLogin" to listOf(user, pwd, installationId)
+                }
+                val requestArgs = if (hasFlowApi() || callbackLoginUsesRegion()) args + loginRegion() else args
+                GwellResponse.session(request(method, *requestArgs.toTypedArray()))
+            }
             val mgr = checkNotNull(manager)
             type(accountClass).getMethod("setAccessInfo", stringType, stringType).invoke(mgr, opened.accessId, opened.token)
             try {

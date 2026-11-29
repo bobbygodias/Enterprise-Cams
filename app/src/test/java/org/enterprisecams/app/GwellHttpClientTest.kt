@@ -21,7 +21,9 @@ class GwellHttpClientTest {
                 assertEquals(GwellSigning.payloadHash(bytes), headers["x-test-signature"])
                 if (request.method == "POST") {
                     assertEquals("anonymous", headers["x-test-context"])
-                    assertEquals("test@example.invalid", Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject["email"]?.jsonPrimitive?.content)
+                    val payload = Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
+                    assertEquals("test@example.invalid", payload["email"]?.jsonPrimitive?.content)
+                    assertEquals("5F4DCC3B5AA765D61D8327DEB882CF99", payload["pwd"]?.jsonPrimitive?.content)
                     Json.parseToJsonElement("""{"code":0,"data":{"accessId":"123","accessToken":"synthetic"}}""").jsonObject
                 } else {
                     assertEquals("synthetic", headers["x-test-context"])
@@ -29,7 +31,7 @@ class GwellHttpClientTest {
                     Json.parseToJsonElement("""{"code":0,"data":{"deviceList":[{"devId":"cam","remarkName":"Entrada"}]}}""").jsonObject
                 }
             })
-        val session = client.login(GwellHttpContract.LoginMode.EMAIL, "test@example.invalid", "encoded", "installation", "BR")
+        val session = client.login(GwellHttpContract.LoginMode.EMAIL, "test@example.invalid", "password", "installation", "BR")
         assertEquals("Entrada", client.inventoryPage(session).single().name)
         assertEquals(listOf("/openapi/app/user/login/account", "/openapi/app/user/device/listDevice"), calls)
     }
