@@ -5,7 +5,10 @@ plugins {
     id("org.jetbrains.kotlin.plugin.serialization")
 }
 
+val vendorDir = providers.gradleProperty("enterpriseVendorDir").orNull?.let { file(it) }
+
 android {
+    if (vendorDir != null) sourceSets.getByName("main").assets.srcDir(vendorDir.resolve("assets"))
     namespace = "org.enterprisecams.app"
     compileSdk = 35
     defaultConfig {
@@ -35,6 +38,7 @@ android {
 }
 
 dependencies {
+    if (vendorDir != null) implementation(fileTree(vendorDir.resolve("libs")) { include("*.aar", "*.jar") })
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
     implementation("com.journeyapps:zxing-android-embedded:4.3.0")
     implementation("com.google.zxing:core:3.5.3")
