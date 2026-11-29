@@ -39,6 +39,7 @@ import org.enterprisecams.app.HubViewModel
 import org.enterprisecams.app.R
 import org.enterprisecams.app.data.*
 import org.enterprisecams.app.cloud.GwellCamera
+import org.enterprisecams.app.cloud.CloseliCloudClient
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,6 +51,9 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
     var gwellAccount by remember { mutableStateOf(false) }
     var gwellCameras by remember { mutableStateOf<List<GwellCamera>?>(null) }
     var gwellSelected by remember { mutableStateOf<GwellCamera?>(null) }
+    var closeliAccount by remember { mutableStateOf(false) }
+    var closeliCameras by remember { mutableStateOf<List<CloseliCloudClient.Camera>?>(null) }
+    var closeliSelected by remember { mutableStateOf<CloseliCloudClient.Camera?>(null) }
     var about by rememberSaveable { mutableStateOf(false) }
     var backupMenu by remember { mutableStateOf(false) }
     var backupInfo by remember { mutableStateOf(false) }
@@ -97,6 +101,7 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
                         IconButton(onClick = { backupMenu = true }) { Icon(Icons.Default.MoreVert, "Opções do painel") }
                         DropdownMenu(expanded = backupMenu, onDismissRequest = { backupMenu = false }) {
                             DropdownMenuItem(text = { Text("Conta Yoosee") }, onClick = { backupMenu = false; gwellAccount = true })
+                            DropdownMenuItem(text = { Text("Conta Hilevel") }, onClick = { backupMenu = false; closeliAccount = true })
                             DropdownMenuItem(text = { Text("Salvar backup") }, enabled = ui.loaded && !ui.busy,
                                 onClick = { backupMenu = false; backupInfo = true })
                             DropdownMenuItem(text = { Text("Importar backup") }, enabled = ui.loaded && !ui.busy,
@@ -133,6 +138,8 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
                     cameras = ui.hub.cameras, draft = ui.hub.draft, enabled = !ui.busy,
                     cloudCameras = gwellCameras, onCloudAccount = { gwellAccount = true },
                     onCloudOpen = { gwellSelected = it },
+                    closeliCameras = closeliCameras, onCloseliAccount = { closeliAccount = true },
+                    onCloseliOpen = { closeliSelected = it },
                     onAdd = { vm.startDraft(); showSetup = true }, onResumeDraft = { showSetup = true },
                     onOpen = { vm.message("Integração direta ainda não disponível para este fabricante.") },
                     onFavorite = { vm.favorite(it.id) }, onEdit = { editCamera = it }, onRemove = { deleteCamera = it },
@@ -146,6 +153,9 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
     GwellAccountPanel(visible = gwellAccount, cameras = gwellCameras,
         onCameras = { gwellCameras = it }, selected = gwellSelected,
         onSelected = { gwellSelected = it }, onDismiss = { gwellAccount = false })
+    CloseliAccountPanel(visible = closeliAccount, cameras = closeliCameras,
+        onCameras = { closeliCameras = it }, selected = closeliSelected,
+        onSelected = { closeliSelected = it }, onDismiss = { closeliAccount = false })
     editCamera?.let { camera ->
         EditDialog(camera, onDismiss = { editCamera = null }, onSave = { name, location ->
             vm.edit(camera.id, name, location); editCamera = null
@@ -172,7 +182,7 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
             Text("Suas câmeras, organizadas por você.", fontWeight = FontWeight.Bold)
             Text("Versão ${BuildConfig.VERSION_NAME} · primeira versão de testes")
             Text("O painel guarda nomes, locais e favoritos neste aparelho. Não possui anúncios, conta própria nem telemetria.")
-            Text("Yoosee: integração condicionada ao SDK e à configuração de cliente. Hilevel: integração direta ainda não concluída.")
+            Text("Yoosee: integração condicionada ao SDK e à configuração de cliente. Hilevel: integração por relay condicionada à configuração de cliente; vídeo real ainda não validado.")
             Text("O projeto utilizará os serviços existentes dos fabricantes sem exigir seus aplicativos.")
             Text("Código aberto · licença CC0\nBobby Dias & Andrew Vox")
         } }, confirmButton = { TextButton(onClick = { about = false }) { Text("Fechar") } })
@@ -183,6 +193,7 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
 private fun HomeScreen(
     cameras: List<CameraEntry>, draft: CameraDraft?, enabled: Boolean,
     cloudCameras: List<GwellCamera>?, onCloudAccount: () -> Unit, onCloudOpen: (GwellCamera) -> Unit,
+    closeliCameras: List<CloseliCloudClient.Camera>?, onCloseliAccount: () -> Unit, onCloseliOpen: (CloseliCloudClient.Camera) -> Unit,
     onAdd: () -> Unit, onResumeDraft: () -> Unit, onOpen: (CameraEntry) -> Unit,
     onFavorite: (CameraEntry) -> Unit, onEdit: (CameraEntry) -> Unit, onRemove: (CameraEntry) -> Unit,
 ) {
@@ -215,6 +226,9 @@ private fun HomeScreen(
                 Button(onClick = onCloudAccount, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
                     Text(if (cloudCameras == null) "Conectar conta Yoosee" else "Gerenciar conta Yoosee")
                 }
+                Button(onClick = onCloseliAccount, enabled = enabled, modifier = Modifier.fillMaxWidth().heightIn(min = 52.dp)) {
+                    Text(if (closeliCameras == null) "Conectar conta Hilevel" else "Gerenciar conta Hilevel")
+                }
                 if (cloudCameras != null && cloudCameras.isEmpty()) {
                     Text("Nenhuma câmera retornada pela conta Yoosee.")
                 }
@@ -225,6 +239,14 @@ private fun HomeScreen(
                 Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                     Text(camera.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
                     Text("Yoosee · câmera da conta", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+        items(closeliCameras.orEmpty(), key = { "closeli:" + it.id }) { camera ->
+            Card(onClick = { onCloseliOpen(camera) }, enabled = enabled, modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(camera.name, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+                    Text("Hilevel · câmera da conta", color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
             }
         }

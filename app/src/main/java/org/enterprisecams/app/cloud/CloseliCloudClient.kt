@@ -23,6 +23,7 @@ internal class CloseliCloudClient(
     internal class Config(
         val apiHost: String, val discoveryHost: String,
         val productKey: String, val productSecret: String, val inventoryKey: ByteArray,
+        val relayRegistrationId: String = "",
     ) {
         init {
             require(listOf(apiHost, discoveryHost).all { it.matches(Regex("[A-Za-z0-9][A-Za-z0-9.-]*")) })
@@ -35,7 +36,7 @@ internal class CloseliCloudClient(
         fun post(host: String, path: String, fields: Map<String, String>): JsonObject
     }
 
-    internal class Session(val token: String, val uid: String, val unifiedId: String)
+    internal class Session(val token: String, val uid: String, val unifiedId: String, val email: String, val installationId: String)
     internal data class Camera(val id: String, val name: String, val online: String?)
     internal data class Relay(val host: String, val port: Int)
 
@@ -50,7 +51,7 @@ internal class CloseliCloudClient(
         val result = transport.post(config.apiHost, "/core/v1/auth/login", fields)
         val token = result.string("token")?.takeIf { it.isNotBlank() }
             ?: error("Closeli não retornou uma sessão autenticada.")
-        Session(token, result.string("uid").orEmpty(), result.string("unifiedId").orEmpty())
+        Session(token, result.string("uid").orEmpty(), result.string("unifiedId").orEmpty(), email.trim(), installationId)
     }
 
     suspend fun cameras(session: Session): List<Camera> = withContext(Dispatchers.IO) {
@@ -81,6 +82,9 @@ internal class CloseliCloudClient(
         require(port in 1..65535)
         Relay(host, port)
     }
+
+    fun liveFrames(session: Session, camera: Camera): kotlinx.coroutines.flow.Flow<ByteArray> =
+        CloseliLiveSession(config, session, camera) { relay(session, camera) }.frames()
 
     companion object {
         private fun JsonObject.string(key: String): String? =

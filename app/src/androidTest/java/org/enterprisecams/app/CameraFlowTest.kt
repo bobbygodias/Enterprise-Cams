@@ -29,6 +29,12 @@ class CameraFlowTest {
         rule.onNodeWithText("Conectar conta Yoosee").assertExists()
     }
 
+    @Test fun hilevelAccountIsAccessibleWithoutManualStreamUrl() {
+        rule.onNodeWithText("Conectar conta Hilevel").performScrollTo().performClick()
+        rule.onNodeWithText("Conta Hilevel").assertExists()
+        rule.onNodeWithText("Fechar").performClick()
+    }
+
     @Test fun manufacturerSelectionDoesNotRequireOrLaunchVendorApp() {
         rule.onNodeWithText("Adicionar câmera").performScrollTo().performClick()
         rule.waitUntil(10_000) { rule.onAllNodesWithText("Nome da câmera").fetchSemanticsNodes().isNotEmpty() }
