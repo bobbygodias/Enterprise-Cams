@@ -46,6 +46,7 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
     val scope = rememberCoroutineScope()
     val snackbar = remember { SnackbarHostState() }
     var showSetup by rememberSaveable { mutableStateOf(false) }
+    var gwellAccount by remember { mutableStateOf(false) }
     var about by rememberSaveable { mutableStateOf(false) }
     var backupMenu by remember { mutableStateOf(false) }
     var backupInfo by remember { mutableStateOf(false) }
@@ -92,6 +93,7 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
                     if (!inSetup) {
                         IconButton(onClick = { backupMenu = true }) { Icon(Icons.Default.MoreVert, "Opções do painel") }
                         DropdownMenu(expanded = backupMenu, onDismissRequest = { backupMenu = false }) {
+                            DropdownMenuItem(text = { Text("Conta Yoosee") }, onClick = { backupMenu = false; gwellAccount = true })
                             DropdownMenuItem(text = { Text("Salvar backup") }, enabled = ui.loaded && !ui.busy,
                                 onClick = { backupMenu = false; backupInfo = true })
                             DropdownMenuItem(text = { Text("Importar backup") }, enabled = ui.loaded && !ui.busy,
@@ -135,6 +137,7 @@ fun EnterpriseCamsApp(vm: HubViewModel) {
         }
     }
 
+    if (gwellAccount) GwellAccountPanel { gwellAccount = false }
     editCamera?.let { camera ->
         EditDialog(camera, onDismiss = { editCamera = null }, onSave = { name, location ->
             vm.edit(camera.id, name, location); editCamera = null

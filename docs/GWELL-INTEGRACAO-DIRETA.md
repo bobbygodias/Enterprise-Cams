@@ -1,0 +1,7 @@
+# Gwell/Yoosee: integração direta em desenvolvimento
+
+O adaptador chama AccountMgr / HttpServiceBase (userIdLogin, emailLogin, mobileLogin, deviceList) e IoTVideoInitializer / LivePlayer do SDK Gwell. Ele recebe token da resposta autenticada e abre o dispositivo retornado no inventário. Não inclui credencial oficial de outro aplicativo, launcher, endereço de vídeo manual ou ONVIF.
+
+Para compilar com a distribuição de desenvolvedor compatível, mantenha o diretório privado fora do repositório. `-PenterpriseVendorDir=/caminho/privado`: `libs/` contém os AAR/JAR e dependências autorizados, `assets/enterprise-vendor/gwell.json` contém os metadados emitidos pelo fabricante (productId, appId, appName, appToken, appVersion, platform, language, region, versionFuncSupport, sdkInit e redirects aplicáveis). Não use segredos de servidor em um APK: o arquivo só pode conter identidade/configuração de cliente distribuível. Não publicar configurações ou binários sem autorização.
+
+A API analisada corresponde aos métodos observados no material 6.32.3; a compatibilidade com SDK de distribuição e a rota de produção precisam de teste real. Os testes de JSON são sintéticos e não validam autenticação ou vídeo. Sem SDK e cadastro válidos, o build público não é beta funcional e não solicita senha. Hilevel permanece pendente. A interface de login ainda precisa ser integrada ao painel principal e os controles PTZ/áudio/gravações ainda não existem.
