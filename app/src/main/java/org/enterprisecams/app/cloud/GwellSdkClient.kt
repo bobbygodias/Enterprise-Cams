@@ -42,7 +42,21 @@ internal class GwellSdkClient(private val application: Application) {
         Flow::class.java.isAssignableFrom(type(httpServiceClass).getMethod("emailLogin",
             stringType, stringType, stringType, stringType).returnType)
     }.getOrDefault(false)
-    private fun loginRegion(): String = required("loginRegion")
+    private fun loginRegion(): String = GwellLoginRegion.resolve(
+        config["loginRegion"]?.jsonPrimitive?.contentOrNull,
+        java.util.Locale.getDefault().country,
+        config["region"]?.jsonPrimitive?.contentOrNull
+    )
+
+    private fun callbackLoginUsesRegion(): Boolean = runCatching {
+        type("com.tencentcs.iotvideo.accountmgr.HttpServiceBase").getMethod(
+            "emailLogin", stringType, stringType, stringType, stringType, type(callbackClass))
+    }.isSuccess
+
+    private fun playerWithChannelAndMode(): Boolean = runCatching {
+        type("com.jwkj.iotvideo.player.LivePlayer").getConstructor(
+            stringType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+    }.isSuccess
     private var cameraIds: Set<String> = emptySet()
     private val installationId: String by lazy {
         val prefs = application.getSharedPreferences("enterprise-gwell-installation", Context.MODE_PRIVATE)
@@ -62,11 +76,12 @@ internal class GwellSdkClient(private val application: Application) {
             type(httpServiceClass).getMethod("userLogout", stringType)
         } else {
             val listener = type(callbackClass)
-            type("com.tencentcs.iotvideo.accountmgr.HttpServiceBase").getMethod("emailLogin",
-                stringType, stringType, stringType, listener)
+            val args = List(if (callbackLoginUsesRegion()) 4 else 3) { stringType } + listener
+            type("com.tencentcs.iotvideo.accountmgr.HttpServiceBase").getMethod("emailLogin", *args.toTypedArray())
+            if (callbackLoginUsesRegion()) loginRegion()
         }
         val player = type("com.jwkj.iotvideo.player.LivePlayer")
-        if (hasFlowApi()) player.getConstructor(stringType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
+        if (playerWithChannelAndMode()) player.getConstructor(stringType, Int::class.javaPrimitiveType, Int::class.javaPrimitiveType)
         else player.getConstructor(stringType)
         Class.forName("com.gw.player.render.GwVideoView", false, application.classLoader)
         true
@@ -171,7 +186,7 @@ internal class GwellSdkClient(private val application: Application) {
                 user.all { it in '0'..'9' } -> "userIdLogin" to listOf(user, pwd, installationId)
                 else -> error("Informe ID numérico, e-mail ou telefone com DDI.")
             }
-            val requestArgs = if (hasFlowApi()) args + loginRegion() else args
+            val requestArgs = if (hasFlowApi() || callbackLoginUsesRegion()) args + loginRegion() else args
             val response = request(method, *requestArgs.toTypedArray())
             val opened = GwellResponse.session(response)
             val mgr = checkNotNull(manager)
@@ -199,7 +214,7 @@ internal class GwellSdkClient(private val application: Application) {
         require(camera.id in cameraIds) { "Câmera não pertence ao inventário da sessão." }
         val playerClass = type("com.jwkj.iotvideo.player.LivePlayer")
         // The Kotlin default constructor of LivePlayer in 6.48 supplies 0 and 18.
-        val player = if (hasFlowApi()) playerClass.getConstructor(stringType,
+        val player = if (playerWithChannelAndMode()) playerClass.getConstructor(stringType,
             Int::class.javaPrimitiveType, Int::class.javaPrimitiveType).newInstance(camera.id, 0, 18)
         else playerClass.getConstructor(stringType).newInstance(camera.id)
         try {
