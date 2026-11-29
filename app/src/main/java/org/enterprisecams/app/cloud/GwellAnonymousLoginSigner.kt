@@ -1,14 +1,15 @@
 package org.enterprisecams.app.cloud
 
 import java.security.SecureRandom
+import java.net.URLDecoder
 
 /**
  * Concrete signer for the anonymous account-login branch in the Gwell 6.48
  * HTTP contract. Takes an application identity provisioned for Enterprise Cams,
  * never the identity or embedded credentials of another distributed app.
  *
- * The authenticated branch uses a different native signing function; refuse
- * it rather than sending an incorrectly signed request.
+ * The authenticated inventory branch derives its HMAC key from the issued
+ * user session, not the application key.
  */
 internal class GwellAnonymousLoginSigner(
     private val applicationId: String,
@@ -30,32 +31,50 @@ internal class GwellAnonymousLoginSigner(
         body: ByteArray,
         session: GwellSession?,
     ): Map<String, String> {
-        check(session == null && request.method == "POST" &&
+        val anonymous = session == null
+        check(if (anonymous) request.method == "POST" &&
             request.path == "/openapi/app/user/login/account" &&
-            request.headers["x-iotvideo-anonymous"] == "anonymous") {
-            "A assinatura da sessão autenticada Gwell ainda não está disponível."
+            request.headers["x-iotvideo-anonymous"] == "anonymous"
+        else request.method == "GET" && request.path.substringBefore('?') == "/openapi/app/user/device/listDevice") {
+            "Operação Gwell não suportada."
         }
         val timestamp = clock()
         val nonceValue = nonce()
         require(timestamp > 0 && nonceValue >= 0)
+        val accessId = session?.accessId ?: anonymousAccessId
         val signedFields = linkedMapOf(
             "host" to GwellHttpContract.HOST,
-            "x-iotvideo-accessid" to anonymousAccessId,
+            "x-iotvideo-accessid" to accessId,
             "x-iotvideo-nonce" to nonceValue.toString(),
             "x-iotvideo-timestamp" to timestamp.toString(),
-            "x-iotvideo-appid" to applicationId,
-            "x-iotvideo-appver" to protocolAppVersion,
-            "payload" to GwellSigning.payloadHash(body),
         )
+        if (anonymous) {
+            signedFields["x-iotvideo-appid"] = applicationId
+            signedFields["x-iotvideo-appver"] = protocolAppVersion
+        }
+        if (request.method == "POST") signedFields["payload"] = GwellSigning.payloadHash(body)
+        else {
+            val query = request.path.substringAfter('?', "")
+            if (query.isNotEmpty()) query.split('&').forEach { pair ->
+                val name = URLDecoder.decode(pair.substringBefore('='), "UTF-8")
+                val value = URLDecoder.decode(pair.substringAfter('=', ""), "UTF-8")
+                if (name.isNotEmpty()) {
+                    check(name !in signedFields) { "Parâmetro Gwell conflitante." }
+                    signedFields[name] = value
+                }
+            }
+        }
+        val signature = if (session == null) GwellSigning.anonymousSignature(signedFields, anonymousKey)
+            else GwellSigning.authenticatedSignature(signedFields, session.token)
         return linkedMapOf(
-            "x-iotvideo-accessid" to anonymousAccessId,
+            "x-iotvideo-accessid" to accessId,
             "x-iotvideo-nonce" to nonceValue.toString(),
             "x-iotvideo-timestamp" to timestamp.toString(),
             "x-iotvideo-appid" to applicationId,
             "x-iotvideo-appver" to protocolAppVersion,
             "x-iotvideo-area" to area,
             "x-iotvideo-uniqueid" to installationId,
-            "x-iotvideo-signature" to GwellSigning.anonymousSignature(signedFields, anonymousKey),
+            "x-iotvideo-signature" to signature,
         )
     }
 

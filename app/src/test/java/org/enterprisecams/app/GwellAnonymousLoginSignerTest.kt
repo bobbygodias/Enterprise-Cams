@@ -37,7 +37,24 @@ class GwellAnonymousLoginSignerTest {
     }
 
     @Test(expected = IllegalStateException::class)
-    fun doesNotMistakeAnonymousSigningForAuthenticatedSigning() {
+    fun rejectsUnknownSessionTokenFormat() {
         signer.headers(GwellHttpContract.inventory(), ByteArray(0), GwellSession("123", "test-token"))
+    }
+    @Test fun authenticatedInventorySignsDecodedCursorWithSessionKey() {
+        val token = (0..63).joinToString("") { "%02x".format(it) }
+        val headers = signer.headers(GwellHttpContract.inventory("a&b"), ByteArray(0),
+            GwellSession("123", token))
+        assertEquals("123", headers["x-iotvideo-accessid"])
+        val fields = mapOf("host" to GwellHttpContract.HOST,
+            "x-iotvideo-accessid" to "123", "x-iotvideo-nonce" to "42",
+            "x-iotvideo-timestamp" to "123456789", "lastDeviceId" to "a&b")
+        assertEquals(GwellSigning.authenticatedSignature(fields, token), headers["x-iotvideo-signature"])
+        assertFalse(headers.values.contains(token))
+    }
+
+    @Test fun independentSyntheticHmacVector() {
+        val token = (0..63).joinToString("") { "%02x".format(it) }
+        assertEquals("dJwjCvNaO7UYiQ59KPow6qCYp64%3D",
+            GwellSigning.authenticatedSignature(mapOf("a" to "one", "b" to "two"), token))
     }
 }
