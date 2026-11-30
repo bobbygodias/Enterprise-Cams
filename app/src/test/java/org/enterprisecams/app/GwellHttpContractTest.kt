@@ -25,6 +25,10 @@ class GwellHttpContractTest {
         val user = Contract.login(Contract.LoginMode.USER_ID, "123", "dummy", "local", "BR")
         assertEquals("userId", user.body?.get("loginMode")?.jsonPrimitive?.content)
     }
+    @Test fun initialInventoryUsesOriginalZeroCursor() {
+        assertEquals("/openapi/app/user/device/listDevice?lastDeviceId=0", Contract.inventory().path)
+    }
+
     @Test fun inventoryCursorIsEscapedAndNoAnonymousHeaderIsSent() {
         val request = Contract.inventory("a&b")
         assertEquals("GET", request.method)

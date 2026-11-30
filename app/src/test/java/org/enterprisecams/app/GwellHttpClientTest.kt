@@ -38,7 +38,7 @@ class GwellHttpClientTest {
         val session = client.login(GwellHttpContract.LoginMode.EMAIL, "test@example.invalid", "password", "installation", "BR")
         assertEquals("Entrada", client.inventoryPage(session).single().name)
         client.logout(session, "installation")
-        assertEquals(listOf("/openapi/app/user/login/account", "/openapi/app/user/device/listDevice", "/openapi/app/user/logout"), calls)
+        assertEquals(listOf("/openapi/app/user/login/account", "/openapi/app/user/device/listDevice?lastDeviceId=0", "/openapi/app/user/logout"), calls)
     }
     @Test fun missingSignaturePreventsNetworkRequest() = runBlocking {
         var sent = false

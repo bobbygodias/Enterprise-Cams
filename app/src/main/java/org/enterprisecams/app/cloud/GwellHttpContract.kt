@@ -45,10 +45,10 @@ internal object GwellHttpContract {
         ), buildJsonObject { put("terminalId", installationId) })
     }
 
-    /** The cursor is supplied by the caller, never inferred from the last camera. */
+    /** Yoosee 6.48 initializes HttpServiceFlowAdapter.lastDeviceId to "0".
+     * Subsequent cursor semantics have not been established; do not invent them. */
     fun inventory(lastDeviceId: String? = null): Request {
-        val query = if (lastDeviceId == null) "" else
-            "?lastDeviceId=" + URLEncoder.encode(lastDeviceId, "UTF-8")
+        val query = "?lastDeviceId=" + URLEncoder.encode(lastDeviceId ?: "0", "UTF-8")
         return Request("GET", "/openapi/app/user/device/listDevice$query",
             mapOf("Content-Type" to "application/x-www-form-urlencoded"))
     }
