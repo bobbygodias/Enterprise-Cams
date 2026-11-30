@@ -19,7 +19,11 @@ class GwellHttpClientTest {
             transport = GwellHttpClient.Transport { request, bytes, headers ->
                 calls += request.path
                 assertEquals(GwellSigning.payloadHash(bytes), headers["x-test-signature"])
-                if (request.method == "POST") {
+                if (request.path.endsWith("/logout")) {
+                    assertEquals("synthetic", headers["x-test-context"])
+                    assertEquals("installation", Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject["terminalId"]?.jsonPrimitive?.content)
+                    Json.parseToJsonElement("""{"code":0}""").jsonObject
+                } else if (request.method == "POST") {
                     assertEquals("anonymous", headers["x-test-context"])
                     val payload = Json.parseToJsonElement(bytes.toString(Charsets.UTF_8)).jsonObject
                     assertEquals("test@example.invalid", payload["email"]?.jsonPrimitive?.content)
@@ -33,7 +37,8 @@ class GwellHttpClientTest {
             })
         val session = client.login(GwellHttpContract.LoginMode.EMAIL, "test@example.invalid", "password", "installation", "BR")
         assertEquals("Entrada", client.inventoryPage(session).single().name)
-        assertEquals(listOf("/openapi/app/user/login/account", "/openapi/app/user/device/listDevice"), calls)
+        client.logout(session, "installation")
+        assertEquals(listOf("/openapi/app/user/login/account", "/openapi/app/user/device/listDevice", "/openapi/app/user/logout"), calls)
     }
     @Test fun missingSignaturePreventsNetworkRequest() = runBlocking {
         var sent = false

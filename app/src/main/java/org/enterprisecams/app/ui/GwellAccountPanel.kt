@@ -50,7 +50,7 @@ internal fun GwellAccountPanel(
                 verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 Text("Conta Yoosee", style = MaterialTheme.typography.headlineSmall)
                 if (!provisioned) {
-                    Text("Esta compilação não contém o SDK e o cadastro de integração do fabricante. Não é possível iniciar uma sessão.")
+                    Text("Esta compilação não contém a configuração de integração necessária para autenticar no serviço Gwell.")
                 } else if (cameras == null) {
                     Text("Entre com sua conta existente. A autenticação é realizada pelo serviço Gwell.")
                     OutlinedTextField(account, { account = it }, label = { Text("ID ou e-mail da conta") }, singleLine = true,
@@ -77,9 +77,10 @@ internal fun GwellAccountPanel(
                     }) { Text("Entrar") }
                 } else {
                     Text("Câmeras da conta")
+                    if (!client.isMediaAvailable()) Text("Conta conectada. Reprodução de vídeo ainda indisponível nesta compilação.")
                     if (cameras.isEmpty()) Text("Nenhuma câmera retornada pelo fabricante.")
                     cameras.forEach { camera ->
-                        OutlinedButton(onClick = { onSelected(camera); onDismiss() }, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(camera.name) }
+                        OutlinedButton(onClick = { onSelected(camera); onDismiss() }, enabled = !busy && client.isMediaAvailable(), modifier = Modifier.fillMaxWidth()) { Text(camera.name) }
                     }
                     TextButton(enabled = !busy, onClick = {
                         busy = true; error = null

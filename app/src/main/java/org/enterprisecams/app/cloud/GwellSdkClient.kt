@@ -37,6 +37,8 @@ internal class GwellSdkClient(private val application: Application) {
     private var manager: Any? = null
     private var service: Any? = null
     private var session: GwellSession? = null
+    private var httpSessionClient: GwellHttpClient? = null
+    private var mediaRegistered = false
     private val httpServiceClass = "com.tencentcs.iotvideo.accountmgr.HttpService"
     private fun hasFlowApi(): Boolean = runCatching {
         Flow::class.java.isAssignableFrom(type(httpServiceClass).getMethod("emailLogin",
@@ -63,7 +65,16 @@ internal class GwellSdkClient(private val application: Application) {
         prefs.getString("id", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("id", it).apply() }
     }
 
-    fun isProvisioned(): Boolean = try {
+    fun isProvisioned(): Boolean = httpRegistrationReady() || sdkReady()
+
+    private fun httpRegistrationReady(): Boolean = try {
+        val registration = config["httpRegistration"] as? JsonObject
+        registration != null && GwellHttpClient.fromRegistration(registration, installationId, loginRegion()).let { true }
+    } catch (_: Exception) { false }
+
+    fun isMediaAvailable(): Boolean = mediaRegistered
+
+    private fun sdkReady(): Boolean = try {
         GwellPlatformArguments.from(config)
         for (key in listOf("productId", "appVersion", "language", "region")) required(key)
         required("platform").toInt()
@@ -89,7 +100,7 @@ internal class GwellSdkClient(private val application: Application) {
 
     private fun setup() {
         if (service != null) return
-        check(isProvisioned()) { "SDK e cadastro de desenvolvimento Gwell ainda não provisionados." }
+        check(sdkReady()) { "SDK e cadastro de desenvolvimento Gwell ainda não provisionados." }
         val init = type(initializerClass).getField("INSTANCE").get(null)
         val params = config["sdkInit"]?.jsonObject?.mapValues { it.value.jsonPrimitive.content } ?: emptyMap()
         type(initializerClass).getMethod("initIot", Application::class.java, Map::class.java).invoke(init, application, params)
@@ -174,9 +185,6 @@ internal class GwellSdkClient(private val application: Application) {
         withContext(Dispatchers.Main.immediate) {
             require(account.isNotBlank() && password.isNotEmpty())
             check(session == null) { "Encerre a sessão anterior." }
-            setup()
-            // The vendor SDK's login adapter accepts its own password representation.
-            // Invoke that SDK utility rather than reimplementing or guessing the encoding.
             val user = account.trim()
             val mode = when {
                 '@' in user -> GwellHttpContract.LoginMode.EMAIL
@@ -184,16 +192,15 @@ internal class GwellSdkClient(private val application: Application) {
                 user.all { it in '0'..'9' } -> GwellHttpContract.LoginMode.USER_ID
                 else -> error("Informe ID numérico, e-mail ou telefone com DDI.")
             }
-            // If a registration explicitly provisions the independent HTTP
-            // path, use it for authentication. The existing authorized SDK
-            // remains responsible for inventory, media registration and logout.
-            // Do not silently fall back on authentication rejection.
+            // HTTP login and inventory must not depend on loading the media SDK.
+            // A provisioned SDK can attach to the returned session for video.
             val registration = config["httpRegistration"] as? JsonObject
-            val opened = if (registration != null) {
-                val http = GwellHttpClient.fromRegistration(registration, installationId, loginRegion())
+            val http = registration?.let { GwellHttpClient.fromRegistration(it, installationId, loginRegion()) }
+            val opened = if (http != null) {
                 http.login(mode, user, password, installationId, loginRegion(),
                     phoneArea.takeIf { mode == GwellHttpContract.LoginMode.MOBILE })
             } else {
+                setup()
                 val pwd = type("com.tencentcs.iotvideo.http.utils.HttpUtils").getMethod("md5", stringType)
                     .invoke(null, password) as String
                 val (method, args) = when (mode) {
@@ -204,13 +211,19 @@ internal class GwellSdkClient(private val application: Application) {
                 val requestArgs = if (hasFlowApi() || callbackLoginUsesRegion()) args + loginRegion() else args
                 GwellResponse.session(request(method, *requestArgs.toTypedArray()))
             }
-            val mgr = checkNotNull(manager)
-            type(accountClass).getMethod("setAccessInfo", stringType, stringType).invoke(mgr, opened.accessId, opened.token)
+            session = opened
+            httpSessionClient = http
             try {
-                GwellRegistration.resolve(type(initializerClass))
-                    .invoke(checkNotNull(initializer), opened.accessId.toLong(), opened.token)
-                session = opened
-                refresh()
+                val httpCameras = if (http != null) refresh() else null
+                if (http == null || sdkReady()) {
+                    setup()
+                    val mgr = checkNotNull(manager)
+                    type(accountClass).getMethod("setAccessInfo", stringType, stringType).invoke(mgr, opened.accessId, opened.token)
+                    GwellRegistration.resolve(type(initializerClass))
+                        .invoke(checkNotNull(initializer), opened.accessId.toLong(), opened.token)
+                    mediaRegistered = true
+                }
+                httpCameras ?: refresh()
             } catch (e: Throwable) {
                 try { clearSession() } catch (_: Exception) {}
                 throw e
@@ -218,14 +231,15 @@ internal class GwellSdkClient(private val application: Application) {
         }
 
     suspend fun refresh(): List<GwellCamera> = withContext(Dispatchers.Main.immediate) {
-        checkNotNull(session)
-        val cameras = GwellResponse.cameras(request("deviceList"))
+        val active = checkNotNull(session)
+        val cameras = httpSessionClient?.inventoryPage(active) ?: GwellResponse.cameras(request("deviceList"))
         cameraIds = cameras.map { it.id }.toSet()
         cameras
     }
 
     fun openVideo(context: Context, camera: GwellCamera): GwellVideo {
         checkNotNull(session)
+        check(mediaRegistered) { "A reprodução Yoosee ainda não está provisionada." }
         require(camera.id in cameraIds) { "Câmera não pertence ao inventário da sessão." }
         val playerClass = type("com.jwkj.iotvideo.player.LivePlayer")
         // The Kotlin default constructor of LivePlayer in 6.48 supplies 0 and 18.
@@ -244,12 +258,20 @@ internal class GwellSdkClient(private val application: Application) {
     }
 
     suspend fun logout() = withContext(Dispatchers.Main.immediate) {
-        try { if (session != null) request("userLogout", installationId) }
-        finally { clearSession() }
+        try {
+            val active = session
+            if (active != null) {
+                val http = httpSessionClient
+                if (http != null) http.logout(active, installationId)
+                else request("userLogout", installationId)
+            }
+        } finally { clearSession() }
     }
 
     fun clearSession() {
         session = null
+        httpSessionClient = null
+        mediaRegistered = false
         cameraIds = emptySet()
         try { initializer?.let { type(initializerClass).getMethod("unregister").invoke(it) } }
         finally {

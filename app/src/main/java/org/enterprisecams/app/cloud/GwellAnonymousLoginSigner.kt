@@ -35,7 +35,8 @@ internal class GwellAnonymousLoginSigner(
         check(if (anonymous) request.method == "POST" &&
             request.path == "/openapi/app/user/login/account" &&
             request.headers["x-iotvideo-anonymous"] == "anonymous"
-        else request.method == "GET" && request.path.substringBefore('?') == "/openapi/app/user/device/listDevice") {
+        else (request.method == "GET" && request.path.substringBefore('?') == "/openapi/app/user/device/listDevice") ||
+            (request.method == "POST" && request.path == "/openapi/app/user/logout")) {
             "Operação Gwell não suportada."
         }
         val timestamp = clock()

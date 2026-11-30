@@ -38,6 +38,11 @@ internal class GwellHttpClient(
     suspend fun inventoryPage(session: GwellSession, cursor: String? = null): List<GwellCamera> =
         GwellResponse.cameras(execute(GwellHttpContract.inventory(cursor), session))
 
+    suspend fun logout(session: GwellSession, installationId: String) {
+        val response = execute(GwellHttpContract.logout(installationId), session)
+        check(response["code"]?.jsonPrimitive?.contentOrNull == "0") { "Saída remota Gwell não confirmada." }
+    }
+
     companion object {
         /** The build's authorized registration supplies application parameters.
          * The end user is never asked for these or for an API URL. */

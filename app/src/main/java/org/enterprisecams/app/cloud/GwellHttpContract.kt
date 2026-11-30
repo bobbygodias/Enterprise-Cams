@@ -38,6 +38,13 @@ internal object GwellHttpContract {
         ), body)
     }
 
+    fun logout(installationId: String): Request {
+        require(installationId.isNotBlank())
+        return Request("POST", "/openapi/app/user/logout", mapOf(
+            "Content-Type" to "application/json", "Accept" to "application/json"
+        ), buildJsonObject { put("terminalId", installationId) })
+    }
+
     /** The cursor is supplied by the caller, never inferred from the last camera. */
     fun inventory(lastDeviceId: String? = null): Request {
         val query = if (lastDeviceId == null) "" else
