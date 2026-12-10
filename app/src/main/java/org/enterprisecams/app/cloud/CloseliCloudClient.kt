@@ -139,8 +139,7 @@ internal class CloseliCloudClient(
                 connection.setFixedLengthStreamingMode(form.size)
                 connection.outputStream.use { it.write(form) }
                 check(connection.responseCode in 200..299) { "Serviço Closeli retornou HTTP ${connection.responseCode}." }
-                val body = connection.inputStream.bufferedReader(StandardCharsets.UTF_8).use { it.readText() }
-                return Json.parseToJsonElement(body).jsonObject
+                return connection.inputStream.use(CloseliResponseReader::parse)
             } finally { connection.disconnect() }
         }
     }
