@@ -47,7 +47,29 @@ class CloseliCloudClientTest {
         val cameras = client.cameras(session)
         assertEquals("Portão", cameras.single().name)
         assertEquals("relay.example.org", client.relay(session, cameras.single()).host)
-        assertEquals(listOf("/core/v1/auth/login", "/lecam/service/device/deviceListApp", "/lecam/service/device/deviceListApp", "/lookup/v6/getRelayIPList"), paths)
+        assertEquals(listOf("/core/v1/auth/login", "/lecam/service/device/deviceListApp", "/lookup/v6/getRelayIPList"), paths)
+    }
+
+    @Test fun videoRelayRejectsUnlistedDeviceWithoutNetworkRequest() = runBlocking {
+        val requests = mutableListOf<String>()
+        val client = CloseliCloudClient(config) { _, path, _ ->
+            requests += path
+            when (path) {
+                "/core/v1/auth/login" -> Json.parseToJsonElement(
+                    """{"token":"session","uid":"1","unifiedId":"1"}"""
+                ).jsonObject
+                "/lecam/service/device/deviceListApp" -> Json.parseToJsonElement(
+                    """{"failflag":"0","devicelist":[{"deviceid":"listed","devicename":"Entrada"}]}"""
+                ).jsonObject
+                else -> error("Unexpected network access to $path")
+            }
+        }
+        val session = client.login("test@example.org", "password", "installation")
+        assertEquals("listed", client.cameras(session).single().id)
+        assertTrue(runCatching {
+            client.relay(session, CloseliCloudClient.Camera("unknown", "Desconhecida", null))
+        }.isFailure)
+        assertEquals(listOf("/core/v1/auth/login", "/lecam/service/device/deviceListApp"), requests)
     }
 
     @Test fun failedAuthenticationCannotCreateSession() = runBlocking {
