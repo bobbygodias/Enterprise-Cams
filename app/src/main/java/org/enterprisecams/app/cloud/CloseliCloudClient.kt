@@ -38,7 +38,14 @@ internal class CloseliCloudClient(
         fun post(host: String, path: String, fields: Map<String, String>): JsonObject
     }
 
-    internal class Session(val token: String, val uid: String, val unifiedId: String, val email: String, val installationId: String)
+    internal class Session(val token: String, val uid: String, val unifiedId: String, val email: String, val installationId: String) {
+        // Authorizations are scoped to the authenticated account and never persisted.
+        private var inventoryIds: Set<String> = emptySet()
+        internal fun rememberInventory(items: List<Camera>) {
+            inventoryIds = items.mapTo(mutableSetOf()) { it.id }
+        }
+        internal fun hasCamera(id: String): Boolean = id in inventoryIds
+    }
     internal data class Camera(val id: String, val name: String, val online: String?)
     internal data class Relay(val host: String, val port: Int)
 
@@ -67,12 +74,12 @@ internal class CloseliCloudClient(
             val obj = row as? JsonObject ?: return@mapNotNull null
             val id = obj.string("deviceid")?.takeIf { it.isNotBlank() } ?: return@mapNotNull null
             Camera(id, obj.string("devicename")?.takeIf { it.isNotBlank() } ?: id, obj.string("onlineStatus"))
-        }.distinctBy { it.id }
+        }.distinctBy { it.id }.also { session.rememberInventory(it) }
     }
 
     suspend fun relay(session: Session, camera: Camera): Relay = withContext(Dispatchers.IO) {
         // Restrict lookup to a camera returned by the authenticated account.
-        check(cameras(session).any { it.id == camera.id }) { "Câmera não pertence ao inventário da sessão." }
+        check(session.hasCamera(camera.id)) { "Câmera não pertence ao inventário da sessão." }
         val list = buildJsonArray { add(buildJsonObject { put("device_id", camera.id) }) }
         val fields = linkedMapOf("device_list" to list.toString(), "productKey" to config.productKey)
         fields["sig"] = signature(fields, config.productSecret)
