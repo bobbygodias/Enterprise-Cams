@@ -84,7 +84,7 @@ internal class GwellSdkClient(private val application: Application) {
         if (hasFlowApi()) {
             loginRegion()
             type(httpServiceClass).getMethod("deviceList")
-            type(httpServiceClass).getMethod("userLogout", stringType)
+            type(httpServiceClass).getMethod("logout")
         } else {
             val listener = type(callbackClass)
             val args = List(if (callbackLoginUsesRegion()) 4 else 3) { stringType } + listener
@@ -263,7 +263,7 @@ internal class GwellSdkClient(private val application: Application) {
             if (active != null) {
                 val http = httpSessionClient
                 if (http != null) http.logout(active, installationId)
-                else request("userLogout", installationId)
+                else request("logout")
             }
         } finally { clearSession() }
     }
